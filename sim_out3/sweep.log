@@ -1,0 +1,55 @@
+static   ttc lidar  coll 0.00 viol 1.00 done 1.00 time  52.2 gap 0.85 jerk 4.01
+static   ttc depth  coll 0.00 viol 1.00 done 1.00 time  52.3 gap 0.87 jerk 4.23
+static   ttc fused  coll 0.00 viol 1.00 done 1.00 time  52.4 gap 0.87 jerk 4.05
+static   mpc lidar  coll 0.00 viol 0.00 done 1.00 time  53.1 gap 1.53 jerk 2.09
+static   mpc depth  coll 0.00 viol 0.00 done 1.00 time  53.1 gap 1.52 jerk 2.07
+static   mpc fused  coll 0.00 viol 0.00 done 1.00 time  53.1 gap 1.53 jerk 2.08
+static   mpc_dclidar  coll 0.00 viol 0.00 done 1.00 time  53.2 gap 1.55 jerk 1.94
+static   mpc_dcdepth  coll 0.00 viol 0.00 done 1.00 time  53.1 gap 1.54 jerk 2.06
+static   mpc_dcfused  coll 0.00 viol 0.00 done 1.00 time  53.2 gap 1.55 jerk 1.97
+oncoming ttc lidar  coll 0.00 viol 0.00 done 1.00 time  47.2 gap 1.50 jerk 1.87
+oncoming ttc depth  coll 0.00 viol 0.00 done 1.00 time  46.4 gap 1.50 jerk 2.43
+oncoming ttc fused  coll 0.00 viol 0.00 done 1.00 time  47.2 gap 1.51 jerk 1.89
+oncoming mpc lidar  coll 0.00 viol 0.00 done 1.00 time  47.5 gap 1.51 jerk 2.06
+oncoming mpc depth  coll 0.00 viol 0.00 done 1.00 time  46.6 gap 1.50 jerk 2.33
+oncoming mpc fused  coll 0.00 viol 0.00 done 1.00 time  47.5 gap 1.51 jerk 2.06
+oncoming mpc_dclidar  coll 0.00 viol 0.00 done 1.00 time  47.1 gap 1.50 jerk 2.15
+oncoming mpc_dcdepth  coll 0.00 viol 0.00 done 1.00 time  46.8 gap 1.50 jerk 2.34
+oncoming mpc_dcfused  coll 0.00 viol 0.00 done 1.00 time  47.1 gap 1.51 jerk 2.15
+lead     ttc lidar  coll 0.00 viol 0.92 done 1.00 time  62.2 gap 0.81 jerk 6.77
+lead     ttc depth  coll 0.00 viol 0.58 done 1.00 time  61.9 gap 0.96 jerk 7.13
+lead     ttc fused  coll 0.00 viol 0.58 done 1.00 time  62.1 gap 1.00 jerk 7.04
+lead     mpc lidar  coll 0.00 viol 0.00 done 1.00 time  63.5 gap 2.42 jerk 1.81
+lead     mpc depth  coll 0.00 viol 0.00 done 1.00 time  63.5 gap 2.40 jerk 1.89
+lead     mpc fused  coll 0.00 viol 0.00 done 1.00 time  63.7 gap 2.64 jerk 2.04
+lead     mpc_dclidar  coll 0.00 viol 0.00 done 1.00 time  63.3 gap 2.15 jerk 1.59
+lead     mpc_dcdepth  coll 0.00 viol 0.00 done 1.00 time  63.2 gap 2.14 jerk 1.59
+lead     mpc_dcfused  coll 0.00 viol 0.00 done 1.00 time  63.3 gap 2.16 jerk 1.87
+popout   ttc lidar  coll 0.00 viol 0.00 done 1.00 time  45.6 gap 1.60 jerk 3.57
+popout   ttc depth  coll 0.00 viol 0.00 done 1.00 time  45.8 gap 1.58 jerk 3.62
+popout   ttc fused  coll 0.00 viol 0.00 done 1.00 time  45.8 gap 1.56 jerk 3.65
+popout   mpc lidar  coll 0.00 viol 0.00 done 1.00 time  46.4 gap 1.77 jerk 2.44
+popout   mpc depth  coll 0.00 viol 0.00 done 1.00 time  46.5 gap 1.91 jerk 2.43
+popout   mpc fused  coll 0.00 viol 0.00 done 1.00 time  46.4 gap 1.80 jerk 2.37
+popout   mpc_dclidar  coll 0.00 viol 0.00 done 1.00 time  46.5 gap 1.76 jerk 2.32
+popout   mpc_dcdepth  coll 0.00 viol 0.00 done 1.00 time  46.4 gap 1.74 jerk 2.37
+popout   mpc_dcfused  coll 0.00 viol 0.00 done 1.00 time  46.4 gap 1.74 jerk 2.28
+stopper  ttc lidar  coll 0.00 viol 0.92 done 1.00 time  55.3 gap 0.87 jerk 4.14
+stopper  ttc depth  coll 0.00 viol 1.00 done 1.00 time  55.4 gap 0.88 jerk 4.34
+stopper  ttc fused  coll 0.00 viol 1.00 done 1.00 time  55.3 gap 0.83 jerk 4.13
+stopper  mpc lidar  coll 0.00 viol 0.00 done 1.00 time  56.1 gap 1.54 jerk 2.64
+stopper  mpc depth  coll 0.00 viol 0.00 done 1.00 time  56.1 gap 1.51 jerk 2.79
+stopper  mpc fused  coll 0.00 viol 0.00 done 1.00 time  56.1 gap 1.51 jerk 2.68
+stopper  mpc_dclidar  coll 0.00 viol 0.00 done 1.00 time  56.2 gap 1.53 jerk 2.66
+stopper  mpc_dcdepth  coll 0.00 viol 0.00 done 1.00 time  56.2 gap 1.53 jerk 2.73
+stopper  mpc_dcfused  coll 0.00 viol 0.00 done 1.00 time  56.2 gap 1.54 jerk 2.69
+two      ttc lidar  coll 0.00 viol 0.00 done 1.00 time  51.0 gap 1.60 jerk 3.44
+two      ttc depth  coll 0.00 viol 0.00 done 1.00 time  50.8 gap 1.60 jerk 3.71
+two      ttc fused  coll 0.00 viol 0.00 done 1.00 time  50.9 gap 1.60 jerk 3.47
+two      mpc lidar  coll 0.00 viol 0.00 done 1.00 time  51.9 gap 1.60 jerk 2.43
+two      mpc depth  coll 0.00 viol 0.00 done 1.00 time  51.6 gap 1.60 jerk 2.42
+two      mpc fused  coll 0.00 viol 0.00 done 1.00 time  51.9 gap 1.60 jerk 2.45
+two      mpc_dclidar  coll 0.00 viol 0.00 done 1.00 time  51.6 gap 1.60 jerk 2.43
+two      mpc_dcdepth  coll 0.00 viol 0.00 done 1.00 time  51.4 gap 1.60 jerk 2.40
+two      mpc_dcfused  coll 0.00 viol 0.00 done 1.00 time  51.8 gap 1.60 jerk 2.43
+saved sim_out3\sweep.csv

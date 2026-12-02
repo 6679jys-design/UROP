@@ -1,0 +1,28 @@
+# 가상환경, 캐시
+.venv/
+__pycache__/
+*.pyc
+
+# 제3자 SDK (라이선스) - 직접 받아 cpp 옆에 둔다
+Valeo_Scala_C++_SDK/
+
+# 원본 로그, 큰 파일
+*.bin
+*.npy
+*.npz
+*.zip
+*.STEP
+
+# 오류가 있던 이전 시뮬레이션 결과(지령 방식 결함). 최신 결과는 sim_out3/
+sim_out/
+sim_out2/
+
+# 임시 그림, 바로가기
+out_*.png
+live_test.png
+*.lnk
+
+# 이 저장소 밖의 사람이 만든 파일
+teleop/
+
+*.err

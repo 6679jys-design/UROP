@@ -1,0 +1,90 @@
+base                                  ttc lidar  coll 0.00 viol 0.57 done 1.00 time  52.5 gap 1.13
+base                                  ttc depth  coll 0.00 viol 0.50 done 1.00 time  52.3 gap 1.16
+base                                  ttc fused  coll 0.00 viol 0.53 done 1.00 time  52.6 gap 1.17
+base                                  mpc lidar  coll 0.00 viol 0.00 done 1.00 time  53.3 gap 1.76
+base                                  mpc depth  coll 0.00 viol 0.00 done 1.00 time  53.2 gap 1.79
+base                                  mpc fused  coll 0.00 viol 0.00 done 1.00 time  53.3 gap 1.76
+base                                  mpc_dclidar  coll 0.00 viol 0.00 done 1.00 time  53.2 gap 1.69
+base                                  mpc_dcdepth  coll 0.00 viol 0.00 done 1.00 time  53.1 gap 1.69
+base                                  mpc_dcfused  coll 0.00 viol 0.00 done 1.00 time  53.2 gap 1.69
+noise x2                              ttc lidar  coll 0.00 viol 0.60 done 1.00 time  52.5 gap 1.01
+noise x2                              ttc depth  coll 0.00 viol 0.57 done 1.00 time  52.3 gap 1.06
+noise x2                              ttc fused  coll 0.00 viol 0.50 done 1.00 time  52.7 gap 1.15
+noise x2                              mpc lidar  coll 0.00 viol 0.00 done 1.00 time  53.4 gap 1.79
+noise x2                              mpc depth  coll 0.00 viol 0.00 done 1.00 time  53.1 gap 1.84
+noise x2                              mpc fused  coll 0.00 viol 0.00 done 1.00 time  53.5 gap 1.84
+noise x2                              mpc_dclidar  coll 0.00 viol 0.00 done 1.00 time  53.3 gap 1.74
+noise x2                              mpc_dcdepth  coll 0.00 viol 0.00 done 1.00 time  53.0 gap 1.73
+noise x2                              mpc_dcfused  coll 0.00 viol 0.00 done 1.00 time  53.3 gap 1.74
+noise x4                              ttc lidar  coll 0.00 viol 0.55 done 1.00 time  52.5 gap 1.06
+noise x4                              ttc depth  coll 0.03 viol 0.60 done 1.00 time  51.9 gap 1.02
+noise x4                              ttc fused  coll 0.03 viol 0.53 done 1.00 time  52.4 gap 1.03
+noise x4                              mpc lidar  coll 0.00 viol 0.00 done 1.00 time  53.3 gap 1.87
+noise x4                              mpc depth  coll 0.00 viol 0.00 done 1.00 time  52.7 gap 1.84
+noise x4                              mpc fused  coll 0.00 viol 0.00 done 1.00 time  53.3 gap 1.88
+noise x4                              mpc_dclidar  coll 0.00 viol 0.00 done 1.00 time  53.3 gap 1.83
+noise x4                              mpc_dcdepth  coll 0.00 viol 0.00 done 1.00 time  52.6 gap 1.77
+noise x4                              mpc_dcfused  coll 0.00 viol 0.00 done 1.00 time  53.2 gap 1.84
+depth drop 0.8                        ttc lidar  coll 0.00 viol 0.60 done 1.00 time  52.5 gap 1.10
+depth drop 0.8                        ttc depth  coll 0.72 viol 0.85 done 1.00 time  43.9 gap 0.29
+depth drop 0.8                        ttc fused  coll 0.00 viol 0.57 done 1.00 time  52.6 gap 1.11
+depth drop 0.8                        mpc lidar  coll 0.00 viol 0.00 done 1.00 time  53.4 gap 1.82
+depth drop 0.8                        mpc depth  coll 0.55 viol 0.70 done 1.00 time  47.0 gap 0.53
+depth drop 0.8                        mpc fused  coll 0.00 viol 0.00 done 1.00 time  53.5 gap 1.91
+depth drop 0.8                        mpc_dclidar  coll 0.00 viol 0.00 done 1.00 time  53.3 gap 1.71
+depth drop 0.8                        mpc_dcdepth  coll 0.65 viol 0.72 done 1.00 time  45.3 gap 0.37
+depth drop 0.8                        mpc_dcfused  coll 0.00 viol 0.00 done 1.00 time  53.3 gap 1.71
+lidar drop 0.5                        ttc lidar  coll 0.10 viol 0.62 done 1.00 time  52.1 gap 0.96
+lidar drop 0.5                        ttc depth  coll 0.00 viol 0.57 done 1.00 time  52.4 gap 1.16
+lidar drop 0.5                        ttc fused  coll 0.00 viol 0.50 done 1.00 time  52.5 gap 1.15
+lidar drop 0.5                        mpc lidar  coll 0.00 viol 0.00 done 1.00 time  53.3 gap 1.76
+lidar drop 0.5                        mpc depth  coll 0.00 viol 0.00 done 1.00 time  53.2 gap 1.75
+lidar drop 0.5                        mpc fused  coll 0.00 viol 0.00 done 1.00 time  53.5 gap 1.87
+lidar drop 0.5                        mpc_dclidar  coll 0.00 viol 0.00 done 1.00 time  53.2 gap 1.70
+lidar drop 0.5                        mpc_dcdepth  coll 0.00 viol 0.00 done 1.00 time  53.1 gap 1.68
+lidar drop 0.5                        mpc_dcfused  coll 0.00 viol 0.00 done 1.00 time  53.2 gap 1.70
+lidar drop .5+depth noise x3          ttc lidar  coll 0.10 viol 0.62 done 1.00 time  52.1 gap 0.96
+lidar drop .5+depth noise x3          ttc depth  coll 0.00 viol 0.60 done 1.00 time  52.2 gap 1.10
+lidar drop .5+depth noise x3          ttc fused  coll 0.00 viol 0.60 done 1.00 time  52.5 gap 1.14
+lidar drop .5+depth noise x3          mpc lidar  coll 0.00 viol 0.00 done 1.00 time  53.3 gap 1.76
+lidar drop .5+depth noise x3          mpc depth  coll 0.00 viol 0.00 done 1.00 time  53.0 gap 1.91
+lidar drop .5+depth noise x3          mpc fused  coll 0.00 viol 0.00 done 1.00 time  53.4 gap 1.85
+lidar drop .5+depth noise x3          mpc_dclidar  coll 0.00 viol 0.00 done 1.00 time  53.2 gap 1.70
+lidar drop .5+depth noise x3          mpc_dcdepth  coll 0.00 viol 0.00 done 1.00 time  52.8 gap 1.71
+lidar drop .5+depth noise x3          mpc_dcfused  coll 0.00 viol 0.00 done 1.00 time  53.3 gap 1.72
+false pos 0.3                         ttc lidar  coll 0.00 viol 0.60 done 1.00 time  52.4 gap 1.10
+false pos 0.3                         ttc depth  coll 0.00 viol 0.42 done 1.00 time  52.3 gap 1.18
+false pos 0.3                         ttc fused  coll 0.00 viol 0.28 done 1.00 time  53.3 gap 1.35
+false pos 0.3                         mpc lidar  coll 0.00 viol 0.00 done 1.00 time  53.6 gap 1.89
+false pos 0.3                         mpc depth  coll 0.00 viol 0.00 done 1.00 time  53.6 gap 1.93
+false pos 0.3                         mpc fused  coll 0.00 viol 0.00 done 1.00 time  54.6 gap 2.14
+false pos 0.3                         mpc_dclidar  coll 0.00 viol 0.00 done 1.00 time  53.3 gap 1.74
+false pos 0.3                         mpc_dcdepth  coll 0.00 viol 0.00 done 1.00 time  53.2 gap 1.72
+false pos 0.3                         mpc_dcfused  coll 0.00 viol 0.00 done 1.00 time  54.5 gap 1.98
+latency 0.5                           ttc lidar  coll 0.00 viol 0.60 done 1.00 time  52.8 gap 0.94
+latency 0.5                           ttc depth  coll 0.00 viol 0.60 done 1.00 time  52.6 gap 1.03
+latency 0.5                           ttc fused  coll 0.00 viol 0.55 done 1.00 time  52.9 gap 1.04
+latency 0.5                           mpc lidar  coll 0.00 viol 0.00 done 1.00 time  53.7 gap 1.82
+latency 0.5                           mpc depth  coll 0.00 viol 0.00 done 1.00 time  53.6 gap 1.80
+latency 0.5                           mpc fused  coll 0.00 viol 0.00 done 1.00 time  53.8 gap 1.89
+latency 0.5                           mpc_dclidar  coll 0.00 viol 0.00 done 1.00 time  53.9 gap 1.87
+latency 0.5                           mpc_dcdepth  coll 0.00 viol 0.00 done 1.00 time  53.7 gap 1.87
+latency 0.5                           mpc_dcfused  coll 0.00 viol 0.00 done 1.00 time  53.8 gap 1.88
+decel mismatch (real 0.8, ctrl 1.5)   ttc lidar  coll 0.00 viol 0.60 done 1.00 time  52.4 gap 1.06
+decel mismatch (real 0.8, ctrl 1.5)   ttc depth  coll 0.00 viol 0.60 done 1.00 time  52.3 gap 1.11
+decel mismatch (real 0.8, ctrl 1.5)   ttc fused  coll 0.00 viol 0.60 done 1.00 time  52.5 gap 1.13
+decel mismatch (real 0.8, ctrl 1.5)   mpc lidar  coll 0.00 viol 0.00 done 1.00 time  53.3 gap 1.75
+decel mismatch (real 0.8, ctrl 1.5)   mpc depth  coll 0.00 viol 0.00 done 1.00 time  53.1 gap 1.75
+decel mismatch (real 0.8, ctrl 1.5)   mpc fused  coll 0.00 viol 0.00 done 1.00 time  53.3 gap 1.74
+decel mismatch (real 0.8, ctrl 1.5)   mpc_dclidar  coll 0.00 viol 0.00 done 1.00 time  53.2 gap 1.70
+decel mismatch (real 0.8, ctrl 1.5)   mpc_dcdepth  coll 0.00 viol 0.00 done 1.00 time  53.1 gap 1.69
+decel mismatch (real 0.8, ctrl 1.5)   mpc_dcfused  coll 0.00 viol 0.00 done 1.00 time  53.2 gap 1.69
+worst: noise x3+drops+fp+latency      ttc lidar  coll 0.03 viol 0.53 done 1.00 time  52.7 gap 0.98
+worst: noise x3+drops+fp+latency      ttc depth  coll 0.38 viol 0.60 done 1.00 time  48.7 gap 0.69
+worst: noise x3+drops+fp+latency      ttc fused  coll 0.00 viol 0.45 done 1.00 time  52.9 gap 1.14
+worst: noise x3+drops+fp+latency      mpc lidar  coll 0.00 viol 0.00 done 1.00 time  53.6 gap 1.97
+worst: noise x3+drops+fp+latency      mpc depth  coll 0.03 viol 0.05 done 1.00 time  52.6 gap 1.64
+worst: noise x3+drops+fp+latency      mpc fused  coll 0.00 viol 0.00 done 1.00 time  53.9 gap 2.10
+worst: noise x3+drops+fp+latency      mpc_dclidar  coll 0.00 viol 0.00 done 1.00 time  53.5 gap 1.84
+worst: noise x3+drops+fp+latency      mpc_dcdepth  coll 0.03 viol 0.05 done 1.00 time  52.5 gap 1.62
+worst: noise x3+drops+fp+latency      mpc_dcfused  coll 0.00 viol 0.00 done 1.00 time  53.7 gap 1.91
