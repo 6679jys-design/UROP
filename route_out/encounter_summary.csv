@@ -1,0 +1,15 @@
+v_c,sensor,policy,success_pct
+2.0,depth,cruise,0.0
+2.0,depth,cap,0.0
+2.0,lidar,cruise,44.9
+2.0,lidar,cap,39.0
+2.0,fused,cruise,44.9
+2.0,fused,cap,39.0
+2.0,inf,cruise,61.0
+3.0,depth,cruise,0.0
+3.0,depth,cap,0.0
+3.0,lidar,cruise,34.6
+3.0,lidar,cap,30.9
+3.0,fused,cruise,34.6
+3.0,fused,cap,30.9
+3.0,inf,cruise,54.4
