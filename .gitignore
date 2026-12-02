@@ -26,3 +26,6 @@ live_test.png
 teleop/
 
 *.err
+
+# 거리 데이터 재생성 중간 파일 (크다). 경로 요약은 route_out/
+dist_data/
