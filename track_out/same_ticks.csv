@@ -1,0 +1,8 @@
+method,sensor,n,median_abs_e,rmse,frac_abs_e_gt1
+zero,-,1092,0.931,0.951,0.410
+nearest-1D,lidar,1092,0.391,1.028,0.309
+nearest-1D,depth,1092,0.560,1.084,0.342
+nearest-1D,fused,1092,0.473,1.109,0.342
+track,lidar,1092,0.362,1.059,0.293
+track,depth,1092,0.490,1.017,0.331
+track,fused,1092,0.404,1.070,0.308

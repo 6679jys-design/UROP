@@ -233,10 +233,14 @@ def main(tracks_csv, scans_csv, dclu_csv, dclear_csv, ego_csv, out_dir):
         r["n_same"] = int(e.size)
         r["med_same"] = float(np.median(np.abs(e))) if e.size else math.nan
         r["rmse_same"] = float(np.sqrt(np.mean(e ** 2))) if e.size else math.nan
-    print(f"\n방식 간 같은 시각 비교 (n={int(same.sum())}):  method sensor  med|e|  RMSE")
-    for r in rows:
-        if r["n_same"]:
-            print(f"  {r['method']:11s}{r['sensor']:7s}{r['med_same']:6.2f}{r['rmse_same']:7.2f}")
+    print(f"\n방식 간 같은 시각 비교 (n={int(same.sum())}):  method sensor  med|e|  RMSE  |e|>1")
+    table = [("zero", "-", ve[same])] + [(m, s, (series[(m, s)][1] + ve)[same]) for m, s in keys]     # zero: 상대속도를 늘 0 으로 두는 기준선
+    with open(os.path.join(out_dir, "same_ticks.csv"), "w", newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh); w.writerow(["method", "sensor", "n", "median_abs_e", "rmse", "frac_abs_e_gt1"])
+        for m, s, e in table:
+            med, rm, big = float(np.median(np.abs(e))), float(np.sqrt(np.mean(e ** 2))), float(np.mean(np.abs(e) > 1))
+            w.writerow([m, s, e.size, f"{med:.3f}", f"{rm:.3f}", f"{big:.3f}"])
+            print(f"  {m:11s}{s:7s}{med:6.2f}{rm:7.2f}{big * 100:6.0f}%")
 
     print(f"\n{'방식':11s}{'센서':7s}{'coverage':>9s}{'RMSE(전체)':>11s}{'med|e|':>8s}{'n':>6s}{'RMSE(공통)':>11s}{'med|e|':>8s}{'n':>6s}"
           f"{'jump':>7s}{'TTC<3s':>8s}{'토글':>6s}{'트랙/분':>8s}{'수명[s]':>8s}")
