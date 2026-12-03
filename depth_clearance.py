@@ -10,6 +10,7 @@ import csv
 import json
 import os
 import sys
+import time
 
 import numpy as np
 
@@ -20,6 +21,18 @@ D_MIN_PTS = 10
 H_MIN, H_MAX = 0.15, 1.8
 Z_MIN, Z_MAX = 0.3, 15.0
 STRIDE = 4
+
+
+def load_retry(path, tries=8):
+    """OneDrive 파일을 한꺼번에 읽으면 일시적으로 OSError 가 나므로 잠시 쉬고 다시 읽는다."""
+    for k in range(tries):
+        try:
+            return np.load(path, allow_pickle=False)
+        except OSError as e:
+            if k == tries - 1:
+                raise
+            print(f"  retry {k + 1}: {os.path.basename(path)} ({e})", file=sys.stderr, flush=True)
+            time.sleep(min(60, 3 * 2 ** k))
 
 
 def main(d, out, t0, t1, corr_half=0.8):
@@ -33,7 +46,7 @@ def main(d, out, t0, t1, corr_half=0.8):
     plane = (0.0, 0.0, -CAM_H)                           # 처음엔 평평한 지면 가정
     res = []
     for i, r in enumerate(rows):
-        z = np.load(os.path.join(d, r["file"]), allow_pickle=False)[::STRIDE, ::STRIDE].astype(np.float32) * scale
+        z = load_retry(os.path.join(d, r["file"]))[::STRIDE, ::STRIDE].astype(np.float32) * scale
         ok = (z > Z_MIN) & (z < Z_MAX)                   # 0=무효, 65.535 m(포화) 제외
         x_rob = z                                        # 전방
         y_rob = -xn * z                                  # 좌측
