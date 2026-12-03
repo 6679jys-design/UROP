@@ -45,6 +45,13 @@ class Cfg:
     depth_dropout: float = 0.12           # 로그 추정(calib_report.txt [C]): 라이다가 8 m 이내로 본 시각 650회 중 depth 무효 12%
     lidar_dropout: float = 0.01           # 로그 추정: depth 가 본 649회 중 라이다 무효 0회(상한 약 0.5%), 보수적으로 1%
     false_pos: float = 0.01              # 스캔당 오검출 확률
+    # 연속 결측(블랙아웃): blk_period 초마다 *_blk_s 초 동안 그 센서 측정이 전혀 없다 (0 = 없음)
+    blk_period: float = 5.0
+    lidar_blk_s: float = 0.0
+    depth_blk_s: float = 0.0
+    # 우선순위 선택 융합 (sensor="priority"): 라이다 트랙 우선, depth 는 빈틈 채우기
+    prio_closer: float = 1.0             # depth 가 라이다보다 이만큼 이상 가까운 것을 보면 depth 거리에 반응 [m]
+    fill_v: str = "min"                  # depth 거리를 쓸 때의 상대속도: static(정지 물체로 가정) / depth(추정값) / min(둘 중 더 빨리 다가오는 쪽)
     ego_noise: float = 0.02             # 오도메트리 속도 잡음 [m/s]
     # 트래커
     qa: float = 1.0
@@ -141,6 +148,13 @@ class Sensors:
     def __init__(self, cfg, rng):
         self.c, self.rng = cfg, rng
         self.tl = self.tc = 0.0
+        # 블랙아웃 시작 위상은 시드마다 다르게. 블랙아웃을 안 쓰면 난수를 뽑지 않아 기존 결과가 그대로 재현된다.
+        self.ph = {k: (rng.uniform(0, cfg.blk_period) if d > 0 else 0.0)
+                   for k, d in (("lidar", cfg.lidar_blk_s), ("depth", cfg.depth_blk_s))}
+
+    def blocked(self, src, t):
+        d = self.c.lidar_blk_s if src == "lidar" else self.c.depth_blk_s
+        return d > 0 and (t + self.ph[src]) % self.c.blk_period < d
 
     def sigma_l(self, d): return (self.c.L0 + self.c.L1 * d) * self.c.noise_scale
     def sigma_c(self, d): return (self.c.C0 + self.c.C1 * d * d) * self.c.noise_scale
@@ -167,7 +181,7 @@ class Sensors:
                         s = self.sigma_c(g); out.append(("depth", g + self.rng.normal(0, s), s))
                 if self.rng.random() < c.false_pos:
                     z = self.rng.uniform(1, 7); out.append(("depth", z, self.sigma_c(z)))
-        return out
+        return [m for m in out if not self.blocked(m[0], t)]
 
 
 # ----------------------------------------------------------------------------- 트래커 (장애물별 [d, v_rel])
@@ -226,6 +240,37 @@ class Tracker:
     def nearest(self):
         cs = [tr for tr in self.confirmed() if tr.d > 0]
         return min(cs, key=lambda tr: tr.d) if cs else None
+
+
+# ----------------------------------------------------------------------------- 우선순위 선택 융합
+class View:
+    """제어기에 넘기는 장애물 정보 (Track 과 같은 이름: d, v, P, w)."""
+    def __init__(self, d, v, P, w, src):
+        self.d, self.v, self.P, self.w, self.src = d, v, P, w, src
+
+
+class PriorityTracker:
+    """센서별로 따로 추적하고 항목별로 고른다 (측정을 섞지 않는다).
+      1) 라이다 트랙이 있으면 라이다의 거리/속도/불확실성
+      2) depth 가 라이다보다 prio_closer 이상 가까운 것을 보면 depth 거리 (가까운 쪽에 반응)
+      3) 라이다 트랙이 없으면 depth 거리
+    2), 3) 의 속도는 fill_v 규칙(보수적 가정). v_ego 는 run() 이 제어 직전에 넣어 준다."""
+    def __init__(self, cfg):
+        self.c, self.v_ego = cfg, 0.0
+        self.lidar, self.depth = Tracker(cfg, {"lidar"}), Tracker(cfg, {"depth"})
+
+    def step(self, t, meas):
+        self.lidar.step(t, meas); self.depth.step(t, meas)
+
+    def nearest(self):
+        lt, dt_ = self.lidar.nearest(), self.depth.nearest()
+        if lt is not None and (dt_ is None or dt_.d > lt.d - self.c.prio_closer):
+            return View(lt.d, lt.v, lt.P, lt.w, "lidar")
+        if dt_ is None:
+            return None
+        static_v = -self.v_ego
+        v = {"static": static_v, "depth": dt_.v, "min": min(static_v, dt_.v)}[self.c.fill_v]
+        return View(dt_.d, v, dt_.P, dt_.w, "depth")
 
 
 # ----------------------------------------------------------------------------- 제어기
@@ -377,8 +422,10 @@ def run(cfg: Cfg, scenario="static", seed=0, log=False, obstacles=None, trace=No
     rng = np.random.default_rng(seed)
     obs = obstacles if obstacles is not None else SCENARIOS[scenario](); [o.reset() for o in obs]
     sens = Sensors(cfg, rng)
-    src = {"fused": {"lidar", "depth"}, "lidar": {"lidar"}, "depth": {"depth"}}[cfg.sensor]
-    trk = Tracker(cfg, src)
+    if cfg.sensor == "priority":
+        trk = PriorityTracker(cfg)
+    else:
+        trk = Tracker(cfg, {"fused": {"lidar", "depth"}, "lidar": {"lidar"}, "depth": {"depth"}}[cfg.sensor])
     ctrl = {"mpc": MpcCtrl, "mpc_dc": MpcDcCtrl, "mpc_cls": MpcClsCtrl, "ttc": TtcCtrl}[cfg.ctrl](cfg)
     s_r, v_r, v_cmd = 0.0, 0.0, 0.0
     lat = [0.0] * max(1, int(round(cfg.latency / cfg.dt)))
@@ -413,6 +460,7 @@ def run(cfg: Cfg, scenario="static", seed=0, log=False, obstacles=None, trace=No
         if t >= next_ctrl:
             next_ctrl += 1.0 / cfg.ctrl_hz
             v_odo = v_r + rng.normal(0, cfg.ego_noise)
+            trk.v_ego = v_odo
             tr = trk.nearest()
             v_cmd, ttc_est = ctrl.command(tr, v_odo, 1.0 / cfg.ctrl_hz)
         # 플랜트: 지연 -> 1차 지연 -> 가감속 한계
@@ -450,11 +498,12 @@ def demo(args):
     import matplotlib.pyplot as plt
     sc = args[0] if args and "=" not in args[0] and not args[0].endswith(".png") else "oncoming"
     kv = dict(a.split("=") for a in args if "=" in a)
+    seed = int(kv.pop("seed", 1))
     out = next((a for a in args if a.endswith(".png")), f"sim_{sc}.png")
     cfg = replace(Cfg(), ctrl=kv.get("ctrl", "mpc"), sensor=kv.get("sensor", "fused"))
     for k, v in kv.items():
         if k not in ("ctrl", "sensor"): setattr(cfg, k, type(getattr(cfg, k))(v))
-    res, h = run(cfg, sc, seed=int(kv.get("seed", 1)), log=True)
+    res, h = run(cfg, sc, seed=seed, log=True)
     print(sc, cfg.ctrl, cfg.sensor, {k: (round(v, 2) if isinstance(v, float) else v) for k, v in res.items()})
     fig, ax = plt.subplots(3, 1, figsize=(9, 8), sharex=True)
     ax[0].plot(h[:, 0], h[:, 3], label="true gap"); ax[0].plot(h[:, 0], h[:, 4], label="track gap", alpha=.7)
