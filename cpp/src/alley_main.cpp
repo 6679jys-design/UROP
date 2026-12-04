@@ -1,4 +1,5 @@
-// SCALA Gen2 포인트클라우드 수신 -> 통로 필터 -> 클러스터링 -> 칼만 추적 -> MPC -> 속도 지령 (TTC 는 로그용)
+// SCALA Gen2 포인트클라우드 수신 -> 통로 필터 -> 클러스터링 -> 칼만 추적 -> 종류 판정 + 지연 보상 MPC -> 속도 지령 (TTC 는 로그용)
+// 종류는 폭과 절대속도로만 판정한다. 통로 폭이 1.6 m 라 비스듬히 걸친 차량은 좁게 보여 '사람'이 될 수 있다.
 // 속도 지령은 화면/CSV 로만 나가고 로봇에는 보내지 않는다. 로봇 속도 입력이 없으므로 지령을 따른다고 가정한 추정값을 쓴다
 // -> 수동 주행처럼 로봇이 지령대로 움직이지 않으면 장애물의 절대속도가 틀린다.
 // 인자는 SDK 예제와 동일: [패킷수] [호스트포트] [호스트IP] [센서포트] [센서IP] [Unicast|멀티캐스트IP] [타입]
@@ -57,7 +58,7 @@ int main(int argc, char** argv) {
         const std::string path = std::string("logs/alley_") + stamp + ".csv";
         log.open(path);
         if (log) {
-            log << "scan,scan_time_us,dt_s,n_pts,n_clusters,track_id,x_m,y_m,vx_mps,vy_mps,speed_mps,ttc_s,min_ttc_s,v_cmd_mps,v_ego_est_mps,obs_d_m\n";
+            log << "scan,scan_time_us,dt_s,n_pts,n_clusters,track_id,x_m,y_m,vx_mps,vy_mps,speed_mps,ttc_s,min_ttc_s,v_cmd_mps,v_ego_est_mps,obs_d_m,obs_class,obs_width_m,v_limit_mps\n";
             std::cout << "Logging to " << path << "\n";
         } else {
             std::cerr << "WARNING: cannot open log file " << path << "\n";
@@ -66,7 +67,7 @@ int main(int argc, char** argv) {
 
     MpcParams mpc_params;              // 값은 alley/mpc.hpp 의 시작값
     mpc_params.d_safe = d_safe;
-    MpcSpeedController ctrl(mpc_params);
+    PolicyMpcSpeedController ctrl(mpc_params);   // 종류별 안전거리/속도 상한은 mpc.hpp 의 policyFor()
     CommandedEgoModel ego(mpc_params);
     Tracker tracker;
     uint64_t prev_time_us = 0;
@@ -119,9 +120,10 @@ int main(int argc, char** argv) {
                 rows.push_back({t.id, t.kf.pos(), t.kf.vel(), ttc});
                 // 앞면 거리. 이번 스캔에 놓친 트랙은 마지막 앞면에서 추정 속도만큼 옮긴다
                 const double d = t.front_x + t.kf.vel().x * t.misses * step_dt;
-                if (!has_obs || d < nearest.d) { nearest = {d, t.kf.vel().x, t.kf.varX()}; has_obs = true; }
+                if (!has_obs || d < nearest.d) { nearest = {d, t.kf.vel().x, t.kf.varX(), t.width}; has_obs = true; }
             }
             const double v_ego = ego.speed();
+            ctrl.elapsed(step_dt);   // 직전 지령이 유지된 시간
             const double v_cmd = ctrl.step(has_obs ? &nearest : nullptr, v_ego, step_dt);
             ego.step(v_cmd, step_dt);
 
@@ -133,7 +135,9 @@ int main(int argc, char** argv) {
                     log << pkg->scanNumber << ',' << pkg->scanTime << ',' << dt << ',' << pts.size() << ','
                         << clusters.size() << ',' << r.id << ',' << r.p.x << ',' << r.p.y << ',' << r.v.x << ','
                         << r.v.y << ',' << std::hypot(r.v.x, r.v.y) << ',' << num(r.ttc) << ',' << num(min_ttc)
-                        << ',' << v_cmd << ',' << v_ego << ',' << (has_obs ? nearest.d : -1.0) << '\n';
+                        << ',' << v_cmd << ',' << v_ego << ',' << (has_obs ? nearest.d : -1.0)
+                        << ',' << className(ctrl.obstacleClass()) << ',' << (has_obs ? nearest.width : -1.0)
+                        << ',' << ctrl.speedLimit() << '\n';
                 }
                 if (++log_scans % 50 == 0) log.flush();
             }

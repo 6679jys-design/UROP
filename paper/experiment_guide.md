@@ -79,8 +79,10 @@ $py = "C:\Users\6679j\OneDrive\Desktop\ROMOMO\romob\.venv\Scripts\python.exe"
 4. 충돌 1회는 비율 0.014 (72회 중 1회)다. 이 정도 차이는 우열로 보지 않는다.
 
 ## 5. 실차 코드는 아직 다르다
-`cpp/src/alley_main.cpp` 는 **라이다 단독 + MPC** 이며 depth, 우선순위 융합, 종류별 정책이 없다 (TTC 는 CSV 에 기록만 한다).
-MPC(`cpp/include/alley/mpc.hpp`)는 같은 입력 3,000개에서 `sim.py` 의 `MpcCtrl` 과 지령이 일치했다(최대 차이 4e-13).
+`cpp/src/alley_main.cpp` 는 **라이다 단독 + 종류별 정책 + 지연 보상 MPC** 이며 depth, 우선순위 융합, 대피 속도 결정이 없다 (TTC 는 CSV 에 기록만 한다).
+`cpp/include/alley/mpc.hpp` 는 같은 입력 3,000개에서 `sim.py` 의 `MpcCtrl`, `MpcClsCtrl` 과 지령이 일치했다(최대 차이 4e-13, 종류 판정 불일치 0).
+정책 값은 `policyFor()`, 판정 기준(폭 1.2 m, 0.3 m/s)은 `classifyObstacle()` 에 있다.
+통로 폭이 1.6 m 라 비스듬히 걸친 차량은 좁게 보여 사람으로 판정될 수 있다(사람 정책은 차량보다 덜 보수적이다).
 추적기는 시뮬레이터와 다르므로(확정 조건, 잡음) 같은 장면에서 같은 거리·속도가 나온다는 뜻은 아니다.
 
 주의:

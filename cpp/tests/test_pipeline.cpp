@@ -72,6 +72,34 @@ int main() {
         CHECK(d >= p.d_safe);
     }
 
+    // 종류 판정
+    CHECK(classifyObstacle({5, -1.0, 0, 0.5}, 1.0) == ObstacleClass::Person);
+    CHECK(classifyObstacle({5, -1.0, 0, 1.5}, 1.0) == ObstacleClass::Static);
+    CHECK(classifyObstacle({5, -3.0, 0, 1.5}, 1.0) == ObstacleClass::Car);
+
+    // 정책 MPC 폐루프(25 Hz): 순항에 도달하고, 6 m 앞 정지 보행자 앞에서 1.5 m 이상 두고 정지
+    {
+        MpcParams p;
+        PolicyMpcSpeedController c(p);
+        CommandedEgoModel ego(p);
+        const double h = 0.04;
+        auto tick = [&](const MpcObstacle* o) {
+            const double v = ego.speed();
+            c.elapsed(h);
+            return ego.step(c.step(o, v, h), h);
+        };
+        for (int k = 0; k < 150; ++k) tick(nullptr);
+        CHECK(std::abs(ego.speed() - p.v_cruise) < 0.05);
+        double d = 6.0;
+        for (int k = 0; k < 600; ++k) {
+            const MpcObstacle o{d, -ego.speed(), 0.01, 0.5};
+            d -= tick(&o) * h;
+        }
+        std::printf("policy mpc stop gap=%.2f m, v=%.2f\n", d, ego.speed());
+        CHECK(ego.speed() < 0.05);
+        CHECK(d >= 1.5);
+    }
+
     // 클러스터링: 두 덩어리 + 외톨이
     std::vector<Vec2> pts;
     for (int i = 0; i < 20; ++i) pts.push_back({10.0 + 0.1 * (i % 5), 1.0 + 0.1 * (i / 5)});

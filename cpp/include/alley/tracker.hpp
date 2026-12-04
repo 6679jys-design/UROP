@@ -13,6 +13,7 @@ struct Track {
     int misses{0};
     int age{1};  // 갱신된 횟수 (신규=1)
     double front_x{0};  // 마지막으로 연관된 클러스터의 가장 가까운(전방) 점의 x [m]
+    double width{0};    // 좌우 폭 [m], 지수 평균 (0.9 이전 + 0.1 새 값)
     Track(int id_, Vec2 z, double meas_std, double accel_std) : id(id_), kf(z, meas_std, accel_std) {}
 };
 
@@ -38,6 +39,7 @@ public:
             if (best >= 0) {
                 t.kf.update(clusters[best].centroid);
                 t.front_x = clusters[best].min_x;
+                t.width = 0.9 * t.width + 0.1 * (clusters[best].max_y - clusters[best].min_y);
                 used[best] = 1; t.misses = 0; ++t.age;
             }
             else ++t.misses;
@@ -46,6 +48,7 @@ public:
             if (!used[i]) {
                 tracks_.emplace_back(next_id_++, clusters[i].centroid, meas_std_, accel_std_);
                 tracks_.back().front_x = clusters[i].min_x;
+                tracks_.back().width = clusters[i].max_y - clusters[i].min_y;
             }
         tracks_.erase(std::remove_if(tracks_.begin(), tracks_.end(),
                                      [this](const Track& t) { return t.misses > max_miss_; }),
