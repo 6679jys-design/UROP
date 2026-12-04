@@ -29,6 +29,11 @@ if (ScalaDecoderSdk_FOUND OR TARGET scala_decoder::scala_decoder_sdk)
     add_executable(replay src/replay_main.cpp)
     target_include_directories(replay PRIVATE include)
     target_link_libraries(replay PRIVATE Threads::Threads scala_decoder::scala_decoder_sdk)
+
+    # 4) 라이다 클러스터를 Python 실시간 융합(rt_live.py)에 넘기는 중계기
+    add_executable(lidar_bridge src/lidar_bridge.cpp)
+    target_include_directories(lidar_bridge PRIVATE include)
+    target_link_libraries(lidar_bridge PRIVATE Threads::Threads scala_decoder::scala_decoder_sdk ws2_32)
 else ()
     message(WARNING "ScalaDecoderSdk not found at ${SCALA_SDK_DIR} -> alley_app 건너뜀 (test_pipeline만 빌드)")
 endif ()

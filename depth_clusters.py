@@ -23,13 +23,13 @@ CELL_PTS = 3             # 칸에 점이 이보다 적으면 빈 칸 취급(흩�
 MIN_PTS = 20             # 덩어리 최소 점 수
 
 
-def clusters(x, y):
-    """(x, y) 점들 -> [(front_x, y_mean, n)]."""
+def clusters(x, y, x_min=X_MIN, corr_half=CORR_HALF, widths=False):
+    """(x, y) 점들 (x_min <= x <= X_MAX, |y| < corr_half) -> [(front_x, y_mean, n)]. widths=True 면 좌우 폭을 덧붙인다."""
     if x.size < MIN_PTS:
         return []
-    i = ((x - X_MIN) / CELL).astype(int)
-    j = ((y + CORR_HALF) / CELL).astype(int)
-    ni, nj = int((X_MAX - X_MIN) / CELL) + 1, int(2 * CORR_HALF / CELL) + 1
+    i = ((x - x_min) / CELL).astype(int)
+    j = ((y + corr_half) / CELL).astype(int)
+    ni, nj = int((X_MAX - x_min) / CELL) + 1, int(2 * corr_half / CELL) + 1
     key = i * nj + j
     cnt = np.bincount(key, minlength=ni * nj)
     left = set(np.nonzero(cnt >= CELL_PTS)[0].tolist())
@@ -53,7 +53,8 @@ def clusters(x, y):
         m = lab == q
         n = int(m.sum())
         if n >= MIN_PTS:
-            out.append((float(np.percentile(x[m], 5)), float(y[m].mean()), n))
+            row = (float(np.percentile(x[m], 5)), float(y[m].mean()), n)
+            out.append(row + (float(np.ptp(y[m])),) if widths else row)
     return out
 
 

@@ -49,19 +49,20 @@ def travel_time(L, v0, v, a=A_MAX):
     return (v - v0) / a + (L - sa) / v
 
 
-def min_speed(L, t_av, v0, v_max):
+def min_speed(L, t_av, v0, v_max, a=A_MAX):
     """t_av 안에 L 을 가는 가장 낮은 속도. v_max 로도 안 되면 inf."""
-    if t_av < 0 or v_max <= 0 or travel_time(L, v0, v_max) > t_av:
+    if t_av < 0 or v_max <= 0 or travel_time(L, v0, v_max, a) > t_av:
         return float("inf")
     lo, hi = 0.0, v_max
     for _ in range(30):
         mid = 0.5 * (lo + hi)
-        ok = (travel_time(L, v0, mid) <= t_av) if mid >= v0 else (L / max(mid, 1e-9) <= t_av)
+        ok = (travel_time(L, v0, mid, a) <= t_av) if mid >= v0 else (L / max(mid, 1e-9) <= t_av)
         lo, hi = (lo, mid) if ok else (mid, hi)
     return hi
 
 
-def decide(L, d_car, v_car, width_here, v_now=V_CRUISE, v_max=2.0, v_limit=None, L_back=np.inf, v_back_max=0.0):
+def decide(L, d_car, v_car, width_here, v_now=V_CRUISE, v_max=2.0, v_limit=None, L_back=np.inf, v_back_max=0.0, t_man=T_MAN,
+           v_cruise=V_CRUISE, a_max=A_MAX, d_max=D_MAX):
     """L: 앞쪽 골목까지 거리(없으면 inf), d_car: 차까지 거리, v_car: 차의 접근 속도(절대, +),
     width_here: 지금 자리 폭, v_limit: 사람 등 때문에 지금 낼 수 있는 속도 상한.
     L_back: 뒤쪽 골목까지 거리, v_back_max: 후진 최대 속도(0 = 후진 안 함).
@@ -72,16 +73,16 @@ def decide(L, d_car, v_car, width_here, v_now=V_CRUISE, v_max=2.0, v_limit=None,
     v0 = min(v_now, v_max)
     need = float("inf")
     if np.isfinite(L):
-        need = min_speed(L, (d_car - L - D_SAFE) / v_car - T_MAN, v0, v_max)
-    if need <= min(V_CRUISE, v_max) + 1e-6:
-        return "GO", min(V_CRUISE, v_max), need
+        need = min_speed(L, (d_car - L - D_SAFE) / v_car - t_man, v0, v_max, a_max)
+    if need <= min(v_cruise, v_max) + 1e-6:
+        return "GO", min(v_cruise, v_max), need
     if need <= v_max:
         return "FAST", min(v_max, need * SPEED_MARGIN), need
     if v_back_max > 0 and L_back <= L_BACK_MAX:
-        t_stop = v_now / D_MAX
-        dist = L_back + v_now * v_now / (2 * D_MAX)               # 멈추는 동안 앞으로 더 간 만큼 더 물러나야 한다
-        t_av = (d_car + L_back - D_SAFE) / v_car - T_MAN - t_stop - T_REV
-        nb = min_speed(dist, t_av, 0.0, v_back_max)
+        t_stop = v_now / d_max
+        dist = L_back + v_now * v_now / (2 * d_max)               # 멈추는 동안 앞으로 더 간 만큼 더 물러나야 한다
+        t_av = (d_car + L_back - D_SAFE) / v_car - t_man - t_stop - T_REV
+        nb = min_speed(dist, t_av, 0.0, v_back_max, a_max)
         if nb <= v_back_max:
             return "BACK", -min(v_back_max, nb * SPEED_MARGIN), nb
     return ("SIDE" if width_here >= W_SIDE else "NONE"), 0.0, need
