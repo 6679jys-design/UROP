@@ -31,3 +31,5 @@ teleop/
 dist_data/
 # 트랙 퓨전 시계열 (크다). 요약은 track_out/summary.csv
 track_out/series.csv
+# 공동 논문 원문이 섞인 삽입본 (저장소에는 내 파일만)
+paper/paper_draft_with_speed.tex
