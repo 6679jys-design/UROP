@@ -33,3 +33,6 @@ dist_data/
 track_out/series.csv
 # 공동 논문 원문이 섞인 삽입본 (저장소에는 내 파일만)
 paper/paper_draft_with_speed.tex
+paper/speed_sections_only.tex
+# C++ 빌드 결과
+cpp/build/
