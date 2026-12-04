@@ -41,6 +41,7 @@ public:
 
     double pos() const { return p_; }
     double vel() const { return v_; }
+    double posVar() const { return P_[0]; }
 
 private:
     double p_, v_, R_, q_;
@@ -67,6 +68,7 @@ public:
 
     Vec2 pos() const { return {fx_.pos(), fy_.pos()}; }
     Vec2 vel() const { return {fx_.vel(), fy_.vel()}; }
+    double varX() const { return fx_.posVar(); }
 
 private:
     Kalman1D fx_, fy_;

@@ -5,6 +5,7 @@
 #include <random>
 #include "alley/cluster.hpp"
 #include "alley/kalman.hpp"
+#include "alley/mpc.hpp"
 #include "alley/speed_controller.hpp"
 #include "alley/tracker.hpp"
 #include "alley/ttc.hpp"
@@ -48,6 +49,28 @@ int main() {
     for (size_t i = 1; i < v_hist.size(); ++i) CHECK(std::abs(v_hist[i] - v_hist[i - 1]) <= ctrl.decelLimit() * dt + 1e-9);
     std::printf("est vel=(%.2f, %.2f) last TTC=%.2fs v_cmd=%.2f\n", kf->vel().x, kf->vel().y, ttc, v_hist.back());
     delete kf;
+
+    // MPC: 장애물이 없으면 순항 속도에 도달, 5 m 앞 정지 장애물 앞에서는 d_safe 이상을 두고 정지
+    {
+        MpcParams p;
+        MpcSpeedController mpc(p);
+        CommandedEgoModel ego(p);
+        const double h = 0.04;
+        for (int k = 0; k < 150; ++k) ego.step(mpc.step(nullptr, ego.speed(), h), h);
+        CHECK(std::abs(ego.speed() - p.v_cruise) < 0.05);
+        double d = 5.0, prev = mpc.speed();
+        for (int k = 0; k < 500; ++k) {
+            const double v = ego.speed();
+            const MpcObstacle o{d, -v, 0.01};
+            const double u = mpc.step(&o, v, h);
+            CHECK(std::abs(u - prev) <= p.d_max * h + 1e-9);
+            prev = u;
+            d -= ego.step(u, h) * h;
+        }
+        std::printf("mpc stop gap=%.2f m, v=%.2f\n", d, ego.speed());
+        CHECK(ego.speed() < 0.05);
+        CHECK(d >= p.d_safe);
+    }
 
     // 클러스터링: 두 덩어리 + 외톨이
     std::vector<Vec2> pts;

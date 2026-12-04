@@ -79,8 +79,14 @@ $py = "C:\Users\6679j\OneDrive\Desktop\ROMOMO\romob\.venv\Scripts\python.exe"
 4. 충돌 1회는 비율 0.014 (72회 중 1회)다. 이 정도 차이는 우열로 보지 않는다.
 
 ## 5. 실차 코드는 아직 다르다
-`cpp/src/alley_main.cpp` 는 **라이다 단독 + TTC** 이며 depth, MPC, 우선순위 융합이 없다.
-지령(`v_cmd`)은 화면과 `logs/` 에 기록만 하고 로봇에 보내지 않는다.
-값은 소스에 있고 바꾸면 다시 빌드해야 한다: 38~41행(`roi_len`, `roi_half_w`, `z_min/z_max`, `d_safe`),
-65행(`v_cruise 1.0, ttc_free 6.0, ttc_stop 1.5, a_max 0.8, d_max 1.5`).
-`ttc_stop` 은 시뮬레이터(2.0)와 다르다.
+`cpp/src/alley_main.cpp` 는 **라이다 단독 + MPC** 이며 depth, 우선순위 융합, 종류별 정책이 없다 (TTC 는 CSV 에 기록만 한다).
+MPC(`cpp/include/alley/mpc.hpp`)는 같은 입력 3,000개에서 `sim.py` 의 `MpcCtrl` 과 지령이 일치했다(최대 차이 4e-13).
+추적기는 시뮬레이터와 다르므로(확정 조건, 잡음) 같은 장면에서 같은 거리·속도가 나온다는 뜻은 아니다.
+
+주의:
+- 지령(`v_cmd`)은 화면과 `logs/` 에 기록만 하고 로봇에 보내지 않는다.
+- 로봇 속도 입력이 없어 **로봇이 지령을 따른다고 가정한 추정값**(`v_ego_est_mps`)을 쓴다. 수동 주행 중이면 장애물 절대속도가 틀린다.
+- 전방 통로(`roi_half_w` 0.8 m)만 본다. 거리는 센서 원점 기준이다.
+
+값은 소스에 있고 바꾸면 다시 빌드해야 한다: `alley_main.cpp` 의 `roi_len`, `roi_half_w`, `z_min/z_max`, `d_safe`,
+`mpc.hpp` 의 `MpcParams` (`v_cruise, a_max, d_max, margin, sigma_k, w_v, w_a, w_j, latency, tau`).
