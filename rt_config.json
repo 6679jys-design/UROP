@@ -22,5 +22,16 @@
   "refuge_v_max": 1.0,
   "refuge_v_back_max": 0.0,
   "refuge_stale_s": 1.0,
-  "refuge_min_car_speed": 0.5
+  "refuge_min_car_speed": 0.5,
+  "tracker": "2d",
+  "track_half": 0.8,
+  "lidar_fov_deg": 133.0,
+  "depth_fov_deg": 87.0,
+  "max_coast_s": 3.0,
+  "coast_min_hits": 10,
+  "coast_tau": 1.0,
+  "coast_sd_max": 2.0,
+  "coast_hold_x": 0.3,
+  "body_half": 0.35,
+  "lat_pred_s": 1.0
 }

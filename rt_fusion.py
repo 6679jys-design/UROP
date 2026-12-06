@@ -8,7 +8,9 @@
 
 시뮬레이터(sim.py)와 같은 것: 트랙 상태/잡음/게이트/확정 값, 우선순위 융합 규칙, 지연 보상 MPC + 종류별 정책.
 실차용으로 더한 것(시뮬레이션에서 시험하지 않음): 센서 끊김 정지, 근접 비상 정지, 로봇 속도 끊김 정지, 대피 속도 연결.
-좌표: x 전방, y 좌측, 원점 = 차체 전단 (두 센서의 전후 위치 차이는 0 으로 가정)."""
+좌표: x 전방, y 좌측, 원점 = 차체 전단 (두 센서의 전후 위치 차이는 0 으로 가정).
+추적기: tracker="2d"(기본) = 위치 (x, y) 와 속도 (vx, vy) 칼만 + 시야 밖/가림 예측 (track2d.py),
+        tracker="1d" = 예전 거리/상대속도 칼만 (sim.Track, 시뮬레이션 결과와 같은 것)."""
 import csv
 import json
 import math
@@ -21,6 +23,7 @@ import sim
 from depth_clusters import clusters as depth_cluster_xy
 from ground import fit_ground
 from refuge_speed import decide
+from track2d import CHI2_2DOF_99, Tracker2D
 
 DEPTH_STRIDE = 4
 H_MIN, H_MAX = 0.15, 1.8
@@ -51,7 +54,7 @@ class DepthExtractor:
         self.plane, self.ground_ok, _ = fit_ground(z, y, up, (z > Z_MIN) & (z < 15.0), self.plane)
         a, b, c = self.plane
         h = up - (a * z + b * y + c)
-        x_min, half = self.c["x_min"], self.c["corr_half"]
+        x_min, half = self.c["x_min"], self.c.get("track_half", self.c["corr_half"])
         m = (z >= x_min) & (z <= 8.0) & (np.abs(y) < half) & (h > H_MIN) & (h < H_MAX)
         found = depth_cluster_xy(z[m], y[m], x_min=x_min, corr_half=half, widths=True)
         return [(fx, ym, w, n) for fx, ym, n, w in found]
@@ -105,6 +108,43 @@ class FrameTracker(sim.Tracker):
         return best
 
 
+def track2d_params(cfg, c):
+    """Tracker2D 설정: 측정 잡음/게이트/확정/삭제는 1차원 추적기(sim.Cfg)와 같은 값, 나머지는 rt_config (없으면 기본값)."""
+    g = cfg.get
+    return dict(qa=g("track_qa", c.qa), sigma_ego=g("track_sigma_ego", 0.05),
+                L0=c.L0, L1=c.L1, C0=c.C0, C1=c.C1,
+                Ly0=g("track_sy_lidar0", 0.05), Ly1=g("track_sy_lidar1", 0.005),
+                Cy0=g("track_sy_depth0", 0.05), Cy1=g("track_sy_depth1", 0.01),
+                gate2=CHI2_2DOF_99, gate_abs=c.gate_abs, gate_abs_coast=g("coast_gate_abs", 2.0),
+                confirm_hits=c.confirm_hits, confirm_win=c.confirm_win, max_miss_s=c.max_miss_s, max_sd=c.max_sd,
+                x_min=cfg["x_min"], track_half=g("track_half", cfg["corr_half"]), fov_margin=g("fov_margin", 0.1),
+                lidar_fov=math.radians(g("lidar_fov_deg", 133.0)), depth_fov=math.radians(g("depth_fov_deg", 87.0)),
+                lidar_range=cfg["lidar_range"], depth_range=cfg["depth_range"],
+                max_coast_s=g("max_coast_s", 3.0), coast_min_hits=g("coast_min_hits", 10), coast_sd_max=g("coast_sd_max", 2.0), coast_tau=g("coast_tau", 1.0),
+                hold_x=g("coast_hold_x", 0.3), body_half_y=g("body_half", 0.35), behind_m=g("behind_m", 1.0))
+
+
+class Tracker2DView(Tracker2D):
+    """Tracker2D -> MPC 가 쓰는 sim.View (d, v_rel, P(2x2, [x, vx]), w) + y, vy, coast, id."""
+    def __init__(self, params, sources, cfg):
+        super().__init__(params, sources)
+        self.half, self.lat_pred_s = cfg["corr_half"], cfg.get("lat_pred_s", 1.0)
+
+    def nearest_at(self, t, v_ego=0.0):
+        self.expire(t)
+        best = None
+        for tr in self.confirmed():
+            if not self.usable(tr):
+                continue
+            d, y = tr.at(t, v_ego)
+            if d <= 0 or not self.in_corridor(tr, self.half, self.lat_pred_s):
+                continue
+            if best is None or d < best.d:
+                best = sim.View(float(d), float(tr.x[2] - v_ego), tr.P[np.ix_([0, 2], [0, 2])].copy(), tr.w, "")
+                best.y, best.vy, best.coast, best.id = float(y), float(tr.x[3]), tr.coast, tr.id   # coast: 예측 이유
+        return best
+
+
 class FusionSpeed:
     def __init__(self, cfg, logger=None):
         self.cfg, self.log = cfg, logger
@@ -115,8 +155,15 @@ class FusionSpeed:
                                lidar_range=cfg["lidar_range"], depth_range=cfg["depth_range"])
         self.ctrl = sim.MpcClsCtrl(self.sim_cfg)
         self.depth_extractor = DepthExtractor(cfg)
-        self.trk = {k: FrameTracker(self.sim_cfg, {k}) for k in ("lidar", "depth")}
-        self.trk["fused"] = FrameTracker(self.sim_cfg, {"lidar", "depth"})
+        self.mode2d = cfg.get("tracker", "2d") == "2d"
+        if self.mode2d:
+            prm = track2d_params(cfg, self.sim_cfg)
+            self.trk = {k: Tracker2DView(prm, {k}, cfg) for k in ("lidar", "depth")}
+            self.trk["fused"] = Tracker2DView(prm, {"lidar", "depth"}, cfg)
+        else:
+            self.trk = {k: FrameTracker(self.sim_cfg, {k}) for k in ("lidar", "depth")}
+            self.trk["fused"] = FrameTracker(self.sim_cfg, {"lidar", "depth"})
+        self.v_last, self.omega_last = 0.0, 0.0      # 측정 프레임 사이 로봇 이동 보정에 쓰는 최근 값
         self.t0 = None
         self.last = {"lidar": None, "depth": None}
         self.count = {"lidar": 0, "depth": 0}
@@ -138,13 +185,20 @@ class FusionSpeed:
         t, c = self._t(host_ns), self.sim_cfg
         rng = c.lidar_range if src == "lidar" else c.depth_range
         found = [f for f in found if self.cfg["x_min"] <= f[0] < rng]
-        sigma = (lambda z: c.L0 + c.L1 * z) if src == "lidar" else (lambda z: c.C0 + c.C1 * z * z)
-        meas = [(f[0], sigma(f[0]), f[2]) for f in found]
-        self.trk[src].frame(t, meas)
-        self.trk["fused"].frame(t, meas)
+        if self.mode2d:
+            alive = {k for k, v in self.last.items() if v is not None and t - v <= self.cfg["sensor_stale_s"]}
+            meas = [(f[0], f[1], f[2]) for f in found]
+            for k in (src, "fused"):
+                self.trk[k].frame(t, src, meas, self.v_last, self.omega_last, alive)
+        else:
+            sigma = (lambda z: c.L0 + c.L1 * z) if src == "lidar" else (lambda z: c.C0 + c.C1 * z * z)
+            meas = [(f[0], sigma(f[0]), f[2]) for f in found]
+            self.trk[src].frame(t, meas)
+            self.trk["fused"].frame(t, meas)
         self.last[src] = t
         self.count[src] += 1
-        close = [f[0] for f in found if f[0] < self.cfg["estop_d"]]
+        half = self.cfg["corr_half"]                 # 추적 폭(track_half)을 넓혀도 비상 정지는 통로에 걸친 것만
+        close = [f[0] for f in found if f[0] < self.cfg["estop_d"] and abs(f[1]) - (f[2] or 0.0) / 2 < half]
         self.near[src] = self.near[src] + 1 if close else 0
         self.near_d[src] = min(close) if close else math.nan
         if self.log:
@@ -167,9 +221,10 @@ class FusionSpeed:
     # ---- 제어 주기 -------------------------------------------------------------
     def _obstacle(self, t, v_ego):
         mode = self.cfg["fusion"]
-        lt, dp = self.trk["lidar"].nearest_at(t), self.trk["depth"].nearest_at(t)
+        near = (lambda k: self.trk[k].nearest_at(t, v_ego)) if self.mode2d else (lambda k: self.trk[k].nearest_at(t))
+        lt, dp = near("lidar"), near("depth")
         if mode == "fused":
-            view = self.trk["fused"].nearest_at(t)
+            view = near("fused")
             if view is not None:
                 view.src = "fused"
         elif mode == "lidar" or (mode == "priority" and lt is not None and
@@ -198,13 +253,15 @@ class FusionSpeed:
         a = (self._applied - self.v_model) / max(self.cfg["tau"], 1e-3)
         self.v_model = max(0.0, self.v_model + float(np.clip(a, -self.cfg["d_max"], self.cfg["a_max"])) * dt)
 
-    def step(self, host_ns, v_ego=None, require_ego=False):
-        """v_ego: 오도메트리 전진 속도 [m/s] (없으면 None). require_ego=True 면 None 일 때 정지."""
+    def step(self, host_ns, v_ego=None, require_ego=False, omega=None):
+        """v_ego: 오도메트리 전진 속도 [m/s] (없으면 None). require_ego=True 면 None 일 때 정지.
+        omega: 회전 속도 [rad/s, 반시계 +] (없으면 0 으로 보고 추적 예측에 회전 보정을 하지 않음)."""
         w0 = time.perf_counter()
         t, cfg = self._t(host_ns), self.cfg
         dt = 1.0 / cfg["control_hz"] if self.t_step is None else min(max(t - self.t_step, 0.0), 0.2)
         self.t_step = t
         v_used, ego_src = self._ego(v_ego, dt)
+        self.v_last, self.omega_last = v_used, (omega or 0.0)
         age = {k: (t - self.last[k]) if self.last[k] is not None else math.inf for k in self.last}
         for _ in range(int(round(dt / self.sim_cfg.dt))):     # 직전 지령이 유지된 시간을 제어기에 기록
             self.ctrl.observe(self.v_cmd)
@@ -260,11 +317,25 @@ class FusionSpeed:
                    lidar_age=age["lidar"] if math.isfinite(age["lidar"]) else "",
                    depth_age=age["depth"] if math.isfinite(age["depth"]) else "",
                    lidar_frames=self.count["lidar"], depth_frames=self.count["depth"],
-                   estop_src="+".join(close), compute_ms=(time.perf_counter() - w0) * 1000)
+                   estop_src="+".join(close))
+        if self.mode2d:
+            tr_all = [tr for k in self._log_trackers() for tr in self.trk[k].confirmed()]
+            out.update(obs_y=getattr(view, "y", "") if view else "", obs_vy=getattr(view, "vy", "") if view else "",
+                       obs_coast=getattr(view, "coast", "") if view else "",
+                       obs_id=getattr(view, "id", "") if view else "",
+                       n_tracks=len(tr_all), n_coast=sum(bool(tr.coast) for tr in tr_all))
+        out["compute_ms"] = (time.perf_counter() - w0) * 1000
         self.count = {"lidar": 0, "depth": 0}
         if self.log:
             self.log.step(out)
+            if self.mode2d:
+                for k in self._log_trackers():
+                    self.log.tracks(host_ns, k, self.trk[k].tracks)
         return out
+
+    def _log_trackers(self):
+        m = self.cfg["fusion"]
+        return ("fused",) if m == "fused" else (m,) if m in ("lidar", "depth") else ("lidar", "depth")
 
 
 class RunLogger:
@@ -279,7 +350,10 @@ class RunLogger:
         self._steps = open(os.path.join(out_dir, "steps.csv"), "w", newline="", encoding="utf-8")
         self._meas = open(os.path.join(out_dir, "meas.csv"), "w", newline="", encoding="utf-8")
         self._marks = open(os.path.join(out_dir, "marks.csv"), "w", newline="", encoding="utf-8")
+        self._trk = open(os.path.join(out_dir, "tracks.csv"), "w", newline="", encoding="utf-8")
         self._sw, self._mw, self._kw = None, csv.writer(self._meas), csv.writer(self._marks)
+        self._tw = csv.writer(self._trk)
+        self._tw.writerow(["host_ns", "tracker", "id", "x", "y", "vx", "vy", "sd_x", "sd_y", "width", "state", "src"])
         self._mw.writerow(["host_ns", "src", "front_x", "y", "width", "n"])
         self._kw.writerow(["host_ns", "note"])
         self._n = 0
@@ -293,11 +367,19 @@ class RunLogger:
         self._sw.writerow({k: (f"{v:.4f}" if isinstance(v, float) else v) for k, v in out.items()})
         self._n += 1
         if self._n % 20 == 0:                       # 전원이 끊겨도 대부분 남도록
-            self._steps.flush(); self._meas.flush()
+            self._steps.flush(); self._meas.flush(); self._trk.flush()
+
+    def tracks(self, host_ns, name, tracks):
+        """2차원 추적기의 트랙 (제어 주기마다). state: tentative / confirmed / coast_<이유>. vx, vy 는 지면 기준 속도."""
+        for tr in tracks:
+            st = f"coast_{tr.coast}" if tr.coast else "confirmed" if tr.ok else "tentative"
+            self._tw.writerow([host_ns, name, tr.id, f"{tr.x[0]:.3f}", f"{tr.x[1]:.3f}", f"{tr.x[2]:.3f}", f"{tr.x[3]:.3f}",
+                               f"{math.sqrt(max(tr.P[0, 0], 0)):.3f}", f"{math.sqrt(max(tr.P[1, 1], 0)):.3f}",
+                               "" if tr.w is None else f"{tr.w:.3f}", st, tr.src])
 
     def mark(self, host_ns, note):
         self._kw.writerow([host_ns, note]); self._marks.flush()
 
     def close(self):
-        for f in (self._steps, self._meas, self._marks):
+        for f in (self._steps, self._meas, self._marks, self._trk):
             f.close()
