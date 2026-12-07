@@ -134,6 +134,15 @@
   \label{fig:avoid_field}
 \end{figure}
 
+그림~\ref{fig:field_scenes}는 같은 날 주행 영상에서 뽑은 장면이다. 로봇 위 노트북은 통합 제어기 화면을 띄워 LiDAR 스캔, 지도 위 위치, 단기 경로를 실시간으로 보여 주었고, 시험자는 비상 정지용 조종기를 들고 로봇을 뒤따랐다. 주차 차량과 공유 자전거가 양쪽을 차지해 실제로 지나갈 수 있는 폭이 차로보다 훨씬 좁은 구간이 이어지며, 건물 앞 적치물과 상자도 주행할 때마다 위치가 달랐다.
+
+\begin{figure}[!htb]
+  \centering
+  \includegraphics[width=\textwidth]{figs/fig_field_scenes.jpg}
+  \caption{12/06 골목 주행 장면(영상에서 추출, 차량 번호판과 보행자는 가림). (a) 로봇 위 통합 제어기 화면(LiDAR 스캔$\cdot$위치$\cdot$단기 경로), (b) 갓길 주차 차량 옆을 지나는 ROMO-B, (c) 적치물이 놓인 골목을 따라가는 뒤쪽 시점.}
+  \label{fig:field_scenes}
+\end{figure}
+
 \subhead{(2) 실내 회전 주시.}
 실내에서 \texttt{pivot\_look\_test}를 돌려 보니, 보행자가 왼쪽이나 오른쪽으로 옮겨 가면 ROMO-B가 그 자리에서 몸을 돌려 보행자를 카메라 화면 가운데에 계속 두었다(그림~\ref{fig:pivot_test}). 다만 녹화 영상에서는 회전을 시작하거나 멈출 때 차체가 툭 끊기듯 움직였다. 인휠 BLDC 모터가 처음에 큰 토크를 한꺼번에 내는 특성 때문이다.
 
@@ -152,6 +161,15 @@
   \includegraphics[width=0.82\textwidth]{figs/compare_1118_vs_1206.png}
   \caption{LiDAR만 쓴 11/18 지도(빨강, $288.2\text{ m}$)와 오도메트리를 더한 12/06 지도(파랑, $302.5\text{ m}$)를 겹쳐 본 결과.}
   \label{fig:map_compare}
+\end{figure}
+
+오도메트리만으로는 지도를 만들 수 없다는 점도 같은 기록에서 확인된다(그림~\ref{fig:slam_map}). 바퀴 회전만 적분한 경로(초록 점선)는 골목 중간에서 실제 벽 사이를 벗어나 약 $20\text{ m}$ 아래로 휘었고, 끝점도 크게 어긋났다. LiDAR 정합으로 보정한 SLAM 경로(빨강, $302.7\text{ m}$, 키프레임 579개, 점 544,731개)는 양쪽 벽 점군 사이를 따라간다. 두 센서는 서로의 약점을 메운다. 오도메트리는 짧은 구간의 이동량을 안정적으로 주고, LiDAR는 쌓인 방향 오차를 벽 모양으로 잡아 준다.
+
+\begin{figure}[!htb]
+  \centering
+  \includegraphics[width=\textwidth]{figs/fig_slam_map_1206.png}
+  \caption{12/06 기록(\texttt{session\_20261206\_165105})의 위에서 본 지도. 회색: 높이 $0.2\text{--}1.5\text{ m}$ 벽 점, 초록 점선: 휠 오도메트리만 적분한 경로, 빨강: LiDAR+오도메트리 SLAM 경로.}
+  \label{fig:slam_map}
 \end{figure}
 
 % ==================== 4. 속도 생성 ====================
