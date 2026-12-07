@@ -27,6 +27,7 @@ D435 depth ─ 덩어리 추출 ──┘                        └─ 관심 �
 | `matlab/` | 시뮬레이터 MATLAB 이식 (MPC, TTC) |
 | `test_*.py` | 합성 측정 시험 |
 | `paper/` | 수식·파이프라인 문서, 실험 안내, 논문 초안 |
+| `report/` | 2026-12 ROMO-B 보고서 (LaTeX 원본, Word, 그림). Word 다시 만들기: `report\make_docx.ps1` |
 | `sim_out3/`, `mission_out/`, `route_out/`, `track_out/`, `fusion_cmp/`, `refuge_out/` | 결과 요약 |
 
 ## 핵심 수식
