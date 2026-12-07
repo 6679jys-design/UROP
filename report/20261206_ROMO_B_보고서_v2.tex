@@ -1,0 +1,458 @@
+% ROMO-B 협소 골목 자율주행 보고서
+% 컴파일: xelatex -interaction=nonstopmode -output-directory=docs/reports docs/reports/20261206_ROMO_B_보고서.tex
+\documentclass[10pt,a4paper]{article}
+\usepackage{kotex}
+\usepackage{fontspec}
+
+\setmainfont{Noto Serif KR}[
+  Path = C:/Windows/Fonts/,
+  Extension = .ttf,
+  UprightFont = NotoSerifKR-Regular,
+  BoldFont = NotoSerifKR-Bold,
+  AutoFakeSlant = 0.15
+]
+\setsansfont{Noto Sans KR}[
+  Path = C:/Windows/Fonts/,
+  Extension = .ttf,
+  UprightFont = NotoSansKR-Regular,
+  BoldFont = NotoSansKR-Bold,
+  AutoFakeSlant = 0.15
+]
+\setmonofont{Source Code Pro}[
+  Path = C:/Windows/Fonts/,
+  Extension = .ttf,
+  UprightFont = SourceCodePro-Regular,
+  BoldFont = SourceCodePro-Bold,
+  Scale = 0.86
+]
+\setmainhangulfont{Noto Serif KR}[
+  Path = C:/Windows/Fonts/,
+  Extension = .ttf,
+  UprightFont = NotoSerifKR-Regular,
+  BoldFont = NotoSerifKR-Bold,
+  AutoFakeSlant = 0.15
+]
+\setsanshangulfont{Noto Sans KR}[
+  Path = C:/Windows/Fonts/,
+  Extension = .ttf,
+  UprightFont = NotoSansKR-Regular,
+  BoldFont = NotoSansKR-Bold,
+  AutoFakeSlant = 0.15
+]
+
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\graphicspath{{docs/reports/}{./}}
+\usepackage[left=24mm,right=24mm,top=26mm,bottom=26mm]{geometry}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{titlesec}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage[hidelinks]{hyperref}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds}
+
+\newcommand{\imgframe}[1]{{\setlength{\fboxsep}{0pt}\setlength{\fboxrule}{0.45pt}\fcolorbox{black!65}{white}{#1}}}
+
+\titleformat{\section}{\large\bfseries}{\thesection}{0.75em}{}
+\titlespacing*{\section}{0pt}{1.6ex plus 0.4ex minus 0.2ex}{0.9ex plus 0.2ex}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.6em}{}
+\titlespacing*{\subsection}{0pt}{1.3ex plus 0.3ex minus 0.2ex}{0.6ex plus 0.1ex}
+
+\newcommand{\subhead}[1]{\par\medskip\noindent{\bfseries #1}\hspace{0.55em}}
+
+\linespread{1.24}
+\setlength{\parindent}{1em}
+\setlength{\parskip}{2pt}
+\renewcommand{\figurename}{그림}
+\renewcommand{\tablename}{표}
+\sloppy
+
+\begin{document}
+
+% ==================== 표제부 ====================
+\begin{center}
+  {\LARGE\bfseries 협소 골목길 ROMO-B 자율주행 및 피봇 주시 보고서}\\[12pt]
+  {\normalsize 홍익대학교 기계시스템디자인공학과}\\[2pt]
+  {\normalsize 이유림 $\cdot$ 정윤선 $\cdot$ 홍준기}
+\end{center}
+
+\vspace{8pt}
+\noindent
+차량 한 대 폭 내외의 도심 일방통행 골목은 위성 측위가 불안정하고 주정차 차량과 보행자로 인해 가용 주행 폭이 수시로 변한다. 본 연구는 4륜 독립 구동$\cdot$조향 플랫폼 ROMO-B에서 사전 구축 지도를 이용한 자기위치추정, 실시간 관측 기반 장애물 회피 주행, 접근 차량 대피 기동, 객체 인식 기반 피봇 주시 기능을 통합 구현하고 실차 환경에서 검증하는 것을 목표로 한다.
+
+\vspace{6pt}
+\noindent
+\begin{tabular}{@{}>{\bfseries}p{0.17\textwidth}p{0.79\textwidth}@{}}
+  \toprule
+  목표 & 사전 지도 기반 자기위치추정 및 실시간 시점 장애물 회피 주행, 칼만 추적 기반 MPC 속도 생성, 보행자 추종 피봇 회전의 실차 검증 \\
+  플랫폼 $\cdot$ 센서 & ROMO-B (4WID-4WIS), Valeo SCALA Gen2 3D LiDAR, Intel RealSense D435 \\
+  수행 이력 & 2026.11.18 사전 지도용 주행 로그 취득 $\rightarrow$ 2026.12.06 실차 테스트, 신규 지도 취득 및 코드 보완 $\rightarrow$ 2026.12.07 피봇 주시 재시험 \\
+  주행 조건 & 홍익대 아트앤밸리 골목 편도 주행(기본 설정 속도 $0.8\text{ m/s}$, 차량 대피 비활성화), 연구실 피봇 시험 \\
+  \bottomrule
+\end{tabular}
+
+% ==================== 1. 배경 및 목표 ====================
+\section{배경 및 목표}
+
+도심 생활도로의 상당 부분을 차지하는 협소 일방통행 골목에서는 양측 건물 차폐로 GNSS/RTK 고정해 확보가 어렵고, 사전 지도 작성 시점에는 없던 갓길 주차 차량이나 보행자, 공유 이동장치가 통로를 점유한다. 따라서 소형 자율주행 로봇이 골목을 주행하려면 위성 측위에 의존하지 않는 지도 기반 자기위치추정과, 현재 센서 시점의 관측만으로 목표 경로 주변의 장애물을 우회하는 국소 경로 생성이 함께 동작해야 한다. 나아가 정면에서 차량이 접근하는 상황에서는 사전 추출된 대피 공간으로 진입해 양보하고, 정차 중 주변 보행자와 상호작용할 때는 제자리 회전(PIVOT)으로 대상을 바라보는 거동이 요구된다.
+
+본 보고서는 2026.11.18 취득 로그로 구축한 사전 지도와 2026.12.06 구현한 통합 제어 코드로 수행한 실차 시험을 다룬다. \ref{sec:sys}장에서 시스템 구성과 사전 지도를 설명한다. \ref{sec:alley}장은 12/06 골목 편도 주행의 현장 결과와 제어 로그 분석이며, 이 주행에서 드러난 직선 구간 속도 저하와 보행자 회피 여유 부족의 원인과 수정 사항을 함께 정리한다. \ref{sec:pivot}장은 피봇 주시 모드의 12/06 시험, 회전 끊김을 줄이기 위한 S-curve 가가속도 제한, 이를 적용한 12/07 재시험 결과이다. \ref{sec:speed}장에는 칼만 추적 기반 속도 생성 모듈의 시뮬레이션 결과와 12/06 주행 로그 값, 같은 추적 결과로 동작하는 광고 콘텐츠 전환 FSM과 표시 프로그램을 정리하였고, \ref{sec:status}장에서 실차 검증이 끝난 항목과 추후 검증이 필요한 항목을 구분한다.
+
+% ==================== 2. 시스템 구성 ====================
+\section{시스템 구성}\label{sec:sys}
+
+전체 구조는 그림~\ref{fig:sysarch}와 같다. SCALA 2 LiDAR는 25~Hz로 스캔하고, C++ 중계 프로그램이 이를 두 갈래로 나누어 UDP로 보낸다. 하나는 지면 위 $0.15\text{--}2.0\text{ m}$ 점을 $0.1\text{ m}$ 격자로 줄인 전체 스캔이고, 다른 하나는 전방 통로의 덩어리(앞면 거리, 좌우 위치, 폭)이다. D435는 30~fps로 컬러$\cdot$깊이 영상을 내고, 같은 주기로 YOLOv8n 탐지를 돌린다. Python 통합 제어기는 20~Hz 제어 주기 안에서 상태 추정, 월드 모델, 행동 상태 결정, 안전 게이트를 차례로 수행한다. 위치 보정과 단기 경로 계획은 5~Hz, 칼만 추적과 속도 생성은 10~Hz로 갱신하며, 최종 속도$\cdot$조향 명령은 RS232로 ROMO-B 플랫폼 제어기에 20~Hz로 보낸다.
+
+\begin{figure}[!htb]
+  \centering
+  \begin{tikzpicture}[
+      font=\footnotesize,
+      box/.style={draw, rounded corners=2pt, align=center, minimum height=8.5mm, inner sep=3pt, fill=white},
+      hw/.style={box, fill=black!6, text width=25mm},
+      sw/.style={box, text width=31mm},
+      ctl/.style={box, fill=blue!5, text width=31mm},
+      arr/.style={-{Stealth[length=2mm]}, semithick},
+      lbl/.style={font=\scriptsize, fill=white, inner sep=1pt}
+    ]
+    % 1열: 하드웨어
+    \node[hw] (scala) {SCALA 2 3D LiDAR\\25~Hz};
+    \node[hw, below=7mm of scala] (d435) {RealSense D435\\컬러$\cdot$깊이 30~fps};
+    \node[hw, below=7mm of d435] (pcu) {ROMO-B PCU\\(myRIO, 4WID-4WIS)};
+    % 2열: 전처리
+    \node[sw, right=11mm of scala] (bridge) {C++ 라이다 중계\\전체 스캔 / 통로 덩어리};
+    \node[sw, right=11mm of d435] (yolo) {YOLOv8n 탐지\\깊이 덩어리 추출};
+    \node[sw, right=11mm of pcu] (odom) {바퀴 오도메트리\\추측항법 20~Hz};
+    % 3열: 통합 제어기
+    \node[ctl, right=11mm of bridge] (loc) {(1) 상태 추정\\지도 정합 ICP 5~Hz};
+    \node[ctl, right=11mm of yolo] (world) {(2) 월드 모델\\칼만 추적$\cdot$MPC\\10~Hz};
+    \node[ctl, below=7mm of world] (plan) {(3) 단기 경로 5~Hz\\행동 상태 결정};
+    \node[ctl, below=7mm of plan] (gate) {(4) 안전 게이트\\명령 출력 20~Hz};
+    \begin{scope}[on background layer]
+      \node[draw, dashed, rounded corners=3pt, fill=blue!2, inner sep=3.5mm, fit=(loc)(world)(plan)(gate), label={[font=\scriptsize\bfseries]above:Python 통합 제어기 (20~Hz 주기)}] {};
+      \node[draw, dashed, rounded corners=3pt, inner sep=2.5mm, fit=(scala)(d435)(pcu), label={[font=\scriptsize\bfseries]above:하드웨어}] {};
+    \end{scope}
+    \draw[arr] (scala) -- (bridge);
+    \draw[arr] (d435) -- (yolo);
+    \draw[arr] (pcu) -- node[lbl, above]{RS232} (odom);
+    \draw[arr] ([yshift=1.5mm]bridge.east) -- node[lbl, above]{UDP} ([yshift=1.5mm]loc.west);
+    \draw[arr] ([yshift=-2mm]bridge.east) -- ++(3mm,0) |- ([yshift=2mm]world.west);
+    \draw[arr] (yolo) -- (world);
+    \draw[arr] (odom.east) -- ++(7.5mm,0) |- ([yshift=-2.5mm]loc.west);
+    \draw[arr] (loc) -- (world);
+    \draw[arr] (world) -- (plan);
+    \draw[arr] (plan) -- (gate);
+    \draw[arr] (gate.south) -- ++(0,-4mm) -| node[lbl, pos=0.25, below]{속도$\cdot$조향$\cdot$조향 모드 (RS232, 50~ms)} (pcu.south);
+  \end{tikzpicture}
+  \caption{ROMO-B 시스템 구성과 처리 주기. 센서 데이터는 C++ 라이다 중계와 YOLO 스레드를 거쳐 Python 통합 제어기로 들어가고, 제어기는 20~Hz 주기로 ROMO-B에 명령을 보낸다.}
+  \label{fig:sysarch}
+\end{figure}
+
+\subhead{(1) 사전 지도 기반 자기위치추정.}
+사전 주행 LiDAR 점군으로 만든 $0.1\text{ m}$ 점유 격자 지도에 5~Hz 전체 스캔을 2D point-to-plane ICP로 정합한다. 스캔이 측정된 시각의 차체 자세는 20~Hz 오도메트리 기록을 보간해 구하므로 스캔 지연에 따른 오차가 줄어든다. 보행자$\cdot$차량처럼 움직이는 물체의 점은 정합에서 뺀다. YOLOv8n 탐지 영역 안의 점과, 지도 벽면에서 $0.45\text{ m}$ 넘게 떨어진 점이 이에 해당한다. 직선 골목에서는 진행 방향의 기하 제약이 약해 정보 행렬의 조건수가 작아진다. 이때는 보정을 통째로 버리지 않고, 잘 제약된 고유방향(횡위치$\cdot$방향각)만 보정한다. 보정량은 정합 일치율, 정합 점 수, 조건수로 정한 가중치만큼만 오도메트리 예측에 섞는다.
+
+\subhead{(2) 실시간 관측 기반 단기 경로 생성 및 추종.}
+사전 지도의 골목 중앙 기준 경로는 진행 방향을 정하는 비용으로만 쓰고, 장애물 비용은 지금 보이는 LiDAR 스캔과 D435 깊이 점군으로만 계산한다. 차체 기준 전방 $8.0\text{ m}$, 좌우 $\pm 3.5\text{ m}$ 영역을 $0.05\text{ m}$ 격자로 나누고, 장애물 거리 비용과 기준 경로 이탈 비용의 합이 가장 작은 경로를 multi-source Dijkstra로 5~Hz마다 구한다. 생성된 경로는 전륜 조향(2WIS) Pure Pursuit로 따라간다.
+
+\subhead{(3) 접근 차량 대피 및 가장자리 양보.}
+카메라--LiDAR 칼만 트랙으로 접근 차량의 속도와 도달 시간을 추정해, 앞쪽 대피 공간으로 들어가거나(접근 후 대피 기동) 넓은 쪽 벽으로 비켜 선다(가장자리 양보). 2026.12.06 16:23 주행에서는 위치추정과 국소 회피 주행만 따로 확인하기 위해 이 전이를 꺼 두었다.
+
+\subhead{(4) 객체 인식 기반 보행자 주시 피봇 모드.}
+D435 RGB-D 영상과 YOLOv8n으로 보행자의 3차원 상대 위치를 구하고, 자차 회전 각속도 $\omega$를 보정한 2D 등속 칼만 필터로 추적한다. $3.0\text{ m}$ 안의 보행자들을 DBSCAN으로 묶어 가장 가까운 군집 중심의 방위각을 구하고, 소프트 데드존 비례 제어와 각속도 피드포워드로 제자리 회전(PIVOT) 속도를 명령한다.
+
+\subhead{(5) 칼만 추적 기반 MPC 속도 생성.}
+전방 통로의 LiDAR$\cdot$깊이 덩어리를 칼만 필터로 추적해 물체의 거리, 접근 속도, 불확실성을 구하고, 모델 예측 제어(MPC)로 속도 지령을 만든다. 경로 생성부와는 속도 상한으로만 연결되며, 12/06 주행에서는 상한에 쓰지 않고 병행 실행$\cdot$기록하였다. 같은 추적 결과로 화면 앞 보행자의 관심을 판단해 광고 콘텐츠를 바꾸는 FSM과 표시 프로그램도 만들었다. 구성과 결과는 \ref{sec:speed}장에 정리하였다.
+
+\subhead{(6) 사전 지도와 휠 오도메트리 결합 신규 지도.}
+\ref{sec:alley}장의 골목 주행에는 11/18 사전 지도를 썼다. 이 지도는 휠 오도메트리 없이 LiDAR 스캔 정합만으로 만들었기 때문에, 약 $300\text{ m}$ 구간 끝에서 신규 지도와 $18.36\text{ m}$ 어긋난다. 2026.12.06 주행 시험 직후 SCALA 2, D435, ROMO-B 휠 오도메트리를 함께 기록($523.1\text{ s}$)하여 LiDAR와 오도메트리를 결합한 SLAM 지도를 새로 작성하였다(그림~\ref{fig:map_compare}). 재작성된 기준 경로 길이는 $302.5\text{ m}$(1,211점), 추출된 대피 공간은 62곳(틈새형 47곳, 갓길형 15곳)이며 통합 제어기 기본 지도로 반영하였다. 신규 지도를 적용한 실차 주행은 아직 수행하지 않았다.
+
+\begin{figure}[!htb]
+  \centering
+  \includegraphics[width=0.82\textwidth]{figs/compare_1118_vs_1206.png}
+  \caption{11/18 기존 지도(빨강, $288.2\text{ m}$)와 12/06 신규 LiDAR+Odom SLAM 지도(파랑, $302.5\text{ m}$) 정합 비교.}
+  \label{fig:map_compare}
+\end{figure}
+
+% ==================== 3. 골목 주행 시험 ====================
+\section{골목 주행 시험}\label{sec:alley}
+
+2026.12.06 골목 편도 주행의 현장 결과를 (1)에, 같은 주행의 제어 로그 분석을 (2)에 정리하였다. 이 주행에서 드러난 두 문제는 (3), (4)에서 원인과 수정 사항을 다룬다. 수정 사항은 시뮬레이터와 단위 시험으로 동작을 확인했으며, 실차 재시험은 아직 하지 않았다.
+
+\subhead{(1) 위치추정 및 장애물 회피 주행.}
+2026.11.18 로그로 작성한 아트앤밸리 사전 지도를 적재하고, 2026.12.06 기본 설정 속도 $0.8\text{ m/s}$, 단방향(편도) 조건으로 골목 실차 주행을 수행하였다. 보행자와 주정차 차량이 섞인 구간을 포함해 $281\text{ m}$ 주행 구간 내내 위치 상태가 정합 보정(60\%) 또는 오도메트리 보조(40\%)로 유지되었다. 기준 경로가 주어져 있어도 로봇은 지금 보이는 장애물을 기준으로 갓길 주차 차량, 우측 적치물(공유 킥보드$\cdot$자전거), 경로 위 보행자를 돌아가는 단기 경로를 계속 만들었고, 추종 중 조향 진동은 보이지 않았다(그림~\ref{fig:avoid_field}, \ref{fig:car_avoid}). 그림~\ref{fig:car_avoid}는 왼쪽 갓길에 주차된 승용차를 지나는 구간이다. 로봇은 차량 앞에서부터 오른쪽 보도 경계석 쪽으로 비켜 난 단기 경로를 따라갔고, 차량 옆을 지나는 동안 그 횡위치를 유지하였다.
+
+다만 육안 및 로그 확인 결과 두 가지 보완점이 드러났다. 첫째, 그림~\ref{fig:avoid_field}과 같이 기준 경로 위에 서 있는 보행자를 피할 때 회피 여유가 작아 차체 측면과 보행자 사이 간격이 약 $50\text{ cm}$ 수준에 그쳤고, 차체가 보행자 옆을 스쳐 보행자가 전방 센서 시야에서 벗어나자마자 기준 경로 복귀를 위해 사람 쪽으로 방향을 트는 거동이 나타났다. 둘째, 전방 장애물이 없는 직선 구간에서도 주행 속도가 설정값($0.8\text{ m/s}$)까지 올라가지 않고 $0.35\text{--}0.40\text{ m/s}$ 부근으로 떨어졌다. 속도 저하는 (3), 보행자 회피 여유는 (4)에서 다룬다.
+
+\begin{figure}[!htb]
+  \centering
+  \imgframe{\includegraphics[width=0.68\textwidth]{figs/photo1_person_avoid.jpg}}
+  \caption{11/18 사전 지도 기반 12/06 골목 편도 주행 테스트. 경로 상 보행자 및 우측 적치물 구간에서 실시간 우회 경로 생성과 추종은 정상 수행되었으나, 보행자 측면 통과 여유가 약 $50\text{ cm}$로 좁게 형성됨.}
+  \label{fig:avoid_field}
+\end{figure}
+
+\begin{figure}[!htb]
+  \centering
+  \begin{tabular}{@{}c@{\hspace{2mm}}c@{\hspace{2mm}}c@{}}
+    \imgframe{\includegraphics[width=0.30\textwidth]{figs/photo4_car_avoid_a.jpg}} &
+    \imgframe{\includegraphics[width=0.30\textwidth]{figs/photo4_car_avoid_b.jpg}} &
+    \imgframe{\includegraphics[width=0.30\textwidth]{figs/photo4_car_avoid_c.jpg}} \\
+    {\small (a) 주차 차량 접근} & {\small (b) 차량 측면 진입} & {\small (c) 차량 옆 통과}
+  \end{tabular}
+  \caption{12/06 골목 편도 주행 중 갓길 주차 차량 우회(시간순). 사전 지도에 없던 왼쪽 주차 차량을 현재 스캔으로 인식해, 오른쪽 경계석 쪽으로 비켜 난 단기 경로를 생성$\cdot$추종하였다.}
+  \label{fig:car_avoid}
+\end{figure}
+
+\subhead{(2) 주행 로그 정량 분석.}
+(1)의 2026.12.06 16:23 편도 주행(기록 $859\text{ s}$) 제어 로그를 분석하였다. 제어기는 20~Hz마다 상태, 추정 위치와 기준 경로 진행 $s$, 명령 속도$\cdot$조향각, ROMO-B 바퀴 피드백 속도, 위치 상태를 기록한다. 설정 속도를 $0.8\text{ m/s}$로 올린 시점부터 기준 경로 끝($s=281.0\text{ m}$, 목표 $288.25\text{ m}$)에 닿을 때까지의 $621\text{ s}$를 주행 구간으로 보았다. 이 가운데 $s\approx100\text{--}106\text{ m}$의 약 $67\text{ s}$(258--325~s)는 사전 지도의 잡음 때문에 차체가 경로에서 조금 벗어난 구간이어서 정량 분석에서 제외하였다. 시계열은 그림~\ref{fig:drive1206}, 주요 값은 표~\ref{tab:drive1206}와 같다.
+
+\begin{figure}[!htb]
+  \centering
+  \includegraphics[width=0.94\textwidth]{figs/fig_drive_1206.png}
+  \caption{12/06 16:23 골목 편도 주행 로그. 위: 기준 경로 진행 $s$와 위치 상태, 가운데: 명령 속도와 ROMO-B 바퀴 피드백 속도(제자리 회전 구간 제외, 점선은 설정 속도, 회색 띠는 $0.35\text{--}0.40\text{ m/s}$), 아래: 조향각과 기준 경로 대비 횡오프셋. 붉은 음영은 정지 유지 구간, 빗금은 지도 잡음으로 경로를 벗어나 분석에서 제외한 구간이다.}
+  \label{fig:drive1206}
+\end{figure}
+
+\begin{table}[!htb]
+  \centering
+  \small
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.62\textwidth}@{}}
+    \toprule
+    \textbf{항목} & \textbf{값} \\
+    \midrule
+    주행 거리와 시간 & 기준 경로 $s=0\rightarrow281.0\text{ m}$, $621\text{ s}$ (평균 진행 속도 $0.45\text{ m/s}$, 제외 구간 포함) \\
+    이동 중 속도 & 명령 평균 $0.50\text{ m/s}$, 바퀴 피드백 평균 $0.53\text{ m/s}$, 피드백 최대 $1.09\text{ m/s}$ \\
+    전방 $4\text{ m}$ 통로 물체 없음 & $459\text{ s}$ 중 명령 속도 중앙값 $0.40\text{ m/s}$, $0.45\text{ m/s}$ 미만 58\%, $0.75\text{ m/s}$ 이상 28\% \\
+    속도 추종 & 명령--피드백 RMSE $0.19\text{ m/s}$, 피드백이 $0.85\text{ m/s}$를 넘은 시간 13\% \\
+    정지 & 정지 유지 합계 $20.8\text{ s}$, 차체 $0.15\text{ m}$ 근접 정지 10회 \\
+    위치 상태 & 정합 보정 60.0\%, 오도메트리 보조 40.0\%, 저하$\cdot$상실 0\% \\
+    조향과 횡오프셋 & $|\delta|$ 중앙값 $0.8^\circ$ (95백분위 $7.7^\circ$), 기준 경로 횡오프셋 $|n|$ 중앙값 $0.06\text{ m}$ (95백분위 $0.62\text{ m}$) \\
+    \bottomrule
+  \end{tabular}
+  \caption{12/06 16:23 주행 구간에서 제외 구간을 뺀 $554\text{ s}$의 정량값. 이동 중은 경로 추종 상태에서 바퀴 피드백 속도가 $0.05\text{ m/s}$를 넘은 시간($508\text{ s}$)이다.}
+  \label{tab:drive1206}
+\end{table}
+
+로봇은 $281\text{ m}$ 주행 구간 내내 위치 상태를 정합 보정 또는 오도메트리 보조로 유지하였다. 저하$\cdot$상실 상태는 경로 끝에 도착해 멈춘 뒤 같은 자리에서만 나타났다(합계 약 $23\text{ s}$). 기준 경로 횡오프셋은 대부분 $0.1\text{ m}$ 안이었고, 장애물을 돌아가는 구간에서 $0.5\text{--}1\text{ m}$ 벗어났다가 돌아왔다.
+
+속도 그래프에는 (1)에서 본 속도 저하가 그대로 드러난다. 전방 통로에 물체가 없는 시간의 절반 이상에서 명령 속도가 설정값 $0.8\text{ m/s}$의 절반인 $0.35\text{--}0.45\text{ m/s}$로 묶였고, 명령이 $0.4\text{ m/s}$와 $0.8\text{ m/s}$ 사이를 짧은 주기로 오갔다. 단기 경로가 5~Hz로 다시 계획될 때마다 (3)에서 설명할 시작점 곡률 튐이 생겼다 사라지기를 반복한 결과로 해석된다. 명령이 계단처럼 바뀔 때 바퀴 피드백은 명령보다 $0.2\text{--}0.3\text{ m/s}$ 높게 튀었다(최대 $1.09\text{ m/s}$). 따라서 곡률 계산 수정과 함께 속도 명령의 가가속도 제한이 골목 주행에도 필요하다.
+
+\subhead{(3) 무장애물 직선 구간의 속도 저하.}
+설정 속도 $0.8\text{ m/s}$로 달릴 때 장애물이 없는 직선에서도 속도가 $0.35\text{--}0.40\text{ m/s}$에 머물렀고, 같은 현상이 가상 차체 시뮬레이터(설정 속도 $1.00\text{ m/s}$)에서도 재현되었다(그림~\ref{fig:speed_bug}). 원인은 단기 경로 시작점의 곡률 튐이다. 단기 경로는 가우시안으로 다듬은 뒤 시작점만 원래의 로봇 격자점으로 되돌리는데, 이 때문에 첫 점 간격은 $0.17\text{ m}$, 다음 간격은 $0.03\text{ m}$로 크게 달라진다. 차체가 기준 경로와 $2^\circ\text{--}3^\circ$만 어긋나도 시작부 2--3번째 점에 작은 꺾임이 생긴다. 곡률 속도 상한은 이 불균일 점열에 수치 2차 미분을 그대로 적용한 뒤 최댓값을 썼으므로, 직선($s=60.79\text{ m}$, 방향 오차 $3^\circ$)에서도 점 하나에서 $\kappa \approx 3.1\text{--}4.1\text{ m}^{-1}$이 나왔고 속도는
+\begin{equation}
+  v_{\text{curv}} = \sqrt{\frac{a_{\text{lat}}}{\kappa_{\max}}} = \sqrt{\frac{0.5}{4.0}} \approx 0.35\text{ m/s}
+\end{equation}
+로 묶였다. 경로를 호 길이 $0.25\text{ m}$ 간격으로 다시 뽑고, 연속한 세 점의 외접원 곡률 $\kappa = 2|\mathbf{a}\times\mathbf{b}|/(abc)$로 상한을 구하도록 바꾸었다. 같은 직선 조건에서 상한은 $0.399\text{ m/s}$에서 $1.24\text{ m/s}$로 올라 설정 속도가 유지되었고, 반경 $1.0\text{ m}$ 굽은 길에서는 $0.71\text{ m/s}$로 감속하였다.
+
+\begin{figure}[!htb]
+  \centering
+  \imgframe{\includegraphics[width=\textwidth]{figs/fig_speed_bug_gui_crop.png}}
+  \caption{직선 구간 속도 저하의 시뮬레이터 재현 화면(12/06 실차 주행과 같은 현상). 왼쪽: 지도 위 차체와 단기 경로(보라), 오른쪽: 상태 창 확대. 빨간 상자는 기준 경로 위치 $s=60.79\text{ m}$, 출력 속도 $+0.35\text{ m/s}$(설정 $1.00\text{ m/s}$), 단기 경로 여유 $1.23\text{ m}$이다. 장애물 여유가 충분한데도 시작점 곡률 튐 때문에 속도가 제한되었다.}
+  \label{fig:speed_bug}
+\end{figure}
+
+\subhead{(4) 보행자 회피 여유와 시야 이탈 장애물 기억.}
+보행자 측면 간격이 약 $50\text{ cm}$로 좁았던 문제와, 옆을 지나친 사람이 전방 시야에서 사라지자마자 사람 쪽으로 조향하던 문제를 함께 고쳤다. 먼저 YOLO 보행자 박스 바깥으로 $0.35\text{ m}$ 여유를 두른 점열을 장애물로 넣어 측면 우회 폭을 넓혔다. 이 점열과 D435 깊이 점은 월드 좌표 $0.10\text{ m}$ 격자의 단기 장애물 메모리에 기록한다. 메모리 점은 정면 시야($\pm 45^\circ$, $1.6\text{ m}$ 이상) 안에 있을 때만 $1.2\text{ s}$ 뒤 지운다. 시야 밖이나 $1.6\text{ m}$ 안 근거리 사각지대로 들어간 점은 시간이 지나도 지우지 않고, 차체가 그 점을 $2.0\text{ m}$ 이상 지나치거나 $8.0\text{ m}$ 이상 멀어질 때 지운다. 메모리 점은 외톨이 점 제거 필터를 거치지 않게 하였다. 경로 계획에는 두 가지를 더했다. 차체 $1.8\text{ m}$ 안에서 진행 방향과 $35^\circ$ 넘게 꺾이는 칸에 비용을 주어 급선회를 줄이고, 직전 경로가 아직 충돌 없이 유효하면 반대쪽으로 뒤집히는 새 경로가 3주기 연속 우세할 때만 바꾸도록 히스테리시스를 두었다.
+
+% ==================== 4. 피봇 주시 시험 ====================
+\section{피봇 주시 시험}\label{sec:pivot}
+
+\subhead{(1) 12/06 객체 인식 기반 피봇 주시 시험.}
+연구실 실내에서 수행한 피봇 주시 실차 시험 결과, 보행자의 좌우 이동에 맞추어 ROMO-B 차체가 제자리에서 PIVOT 회전하며 대상 보행자를 카메라 정면 화각 중앙으로 계속 추종하는 동작이 확인되었다(그림~\ref{fig:pivot_test}). 그러나 기록 영상을 확인한 결과 인휠 BLDC 모터 특유의 높은 초기 토크 응답으로 인해 회전 시작$\cdot$정지 시 차체가 딱딱하게 끊기며 움직이는 특성이 관찰되었다.
+
+\begin{figure}[!htb]
+  \centering
+  \includegraphics[width=\textwidth]{figs/fig_pivot_motion.png}
+  \caption{12/06 피봇 주시 모드 실차 시험. (a) 정면 보행자 주시 기준 자세(점선: 초기 전면 기준선), (b) 보행자 우측 이동에 따른 차체 제자리 PIVOT 회전(실선: 회전 후 전면선), (c) 실내 고정 배경 기준으로 두 시점을 정합$\cdot$중첩한 차체 회전 비교.}
+  \label{fig:pivot_test}
+\end{figure}
+
+\subhead{(2) S-curve 가가속도 제한.}
+(1)의 끊김은 회전 속도 명령에 가속도 제한만 둔 데서 비롯되었다. 이 경우 출발$\cdot$정지와 회전 방향 전환에서 가속도 명령이 계단처럼 바뀌어 인휠 모터의 초기 토크가 튀었다. 회전 속도 명령을 가가속도와 가속도로 제한한 이산 S-curve 프로파일로 바꾸었다(가가속도 $j=2.8\text{ m/s}^3$, 가속도 $0.9\text{ m/s}^2$). 가속도 명령은 0에서 서서히 커지고, 목표 속도와의 오차 $e_v$가 작아지면 감속 포락선
+\begin{equation}
+  a_{\text{env}} = \tfrac{1}{2}\Bigl(-j\Delta t + \sqrt{(j\Delta t)^2 + 8j|e_v|}\Bigr)
+\end{equation}
+안으로 줄어들어 목표 속도를 넘지 않고 안착한다.
+
+\subhead{(3) 12/07 피봇 주시 재시험 (S-curve 적용).}
+(2)의 S-curve 가가속도 제한을 적용한 피봇 주시 모드를 2026.12.07 다시 시험하였다(기록 $114.9\text{ s}$, 자동 모드 $101.4\text{ s}$). 바퀴 속도 상한은 $0.35\text{ m/s}$이다. 결과는 그림~\ref{fig:pivot1207}, 표~\ref{tab:pivot1207}와 같다.
+
+\begin{figure}[!htb]
+  \centering
+  \includegraphics[width=0.94\textwidth]{figs/fig_pivot_1207.png}
+  \caption{12/07 피봇 주시 재시험 로그. (a) 보행자 방위각 오차와 차체 누적 회전각, (b) S-curve 전 목표 속도, S-curve 명령 속도, 실측 바퀴 피드백 속도, (c) S-curve 내부 가속도와 가가속도.}
+  \label{fig:pivot1207}
+\end{figure}
+
+\begin{table}[!htb]
+  \centering
+  \small
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.62\textwidth}@{}}
+    \toprule
+    \textbf{항목} & \textbf{값} \\
+    \midrule
+    인지$\cdot$연산 & D435+YOLOv8n 평균 $16.4\text{ fps}$(중앙값 $18.0$), 제어 주기 연산 중앙값 $0.69\text{ ms}$ \\
+    추적 & 보행자 검출 70.5\%, 자동 모드 중 추적 유지 72.3\%, 대상 거리 중앙값 $1.93\text{ m}$ ($0.80\text{--}3.66\text{ m}$) \\
+    주시 정확도 & 정면 방위각 절대 오차 중앙값 $6.99^\circ$ (95백분위 $18.0^\circ$), $\pm10^\circ$ 이내 68.5\%, $\pm3^\circ$ 이내 20.4\% \\
+    회전 & 누적 회전 $1{,}737^\circ$, 차체 각속도 명령 평균 $16.7^\circ/\text{s}$, 실측 평균 $15.8^\circ/\text{s}$ (최대 $85.4^\circ/\text{s}$) \\
+    S-curve 효과 & 속도 명령 가가속도 RMS $6.99 \rightarrow 3.16\text{ m/s}^3$ (55\% 감소), 실측 바퀴 가가속도 RMS $4.20\text{ m/s}^3$ \\
+    \bottomrule
+  \end{tabular}
+  \caption{12/07 피봇 주시 재시험의 정량값.}
+  \label{tab:pivot1207}
+\end{table}
+
+S-curve는 목표 속도의 계단 변화를 완만하게 만들어 속도 명령의 가가속도 RMS를 절반 이하로 줄였고, 바퀴 피드백은 명령을 큰 지연 없이 따라갔다(그림~\ref{fig:pivot1207}(b)). 실측 바퀴 가가속도 RMS($4.20\text{ m/s}^3$)는 명령($3.16\text{ m/s}^3$)보다 컸는데, 회전 방향이 바뀌는 순간 피드백이 짧게 튀는 부분이 남아 있기 때문이다. 방위각 오차는 68.5\%의 시간에서 $\pm10^\circ$ 안이었고, 소프트 데드존($\pm3^\circ$) 안에 머문 시간은 20\%였다. 주시 중 오차가 $20^\circ$ 안팎까지 커졌다가 회전으로 다시 줄어드는 양상이 반복되었다.
+
+% ==================== 5. 속도 생성 ====================
+\section{칼만 추적 기반 속도 생성}\label{sec:speed}
+
+주행 경로와 별개로, 전방 통로에 있는 물체까지의 거리와 접근 속도로부터 매 $0.1\text{ s}$마다 안전한 전진 속도 지령을 만드는 속도 생성 모듈을 구현하였다. 이 장은 그 구성, 시뮬레이션 결과, 12/06 골목 주행 로그로 얻은 값과, 같은 추적 결과를 쓰는 광고 관심 판단$\cdot$콘텐츠 전환 FSM 및 표시 프로그램을 정리한다.
+
+\subhead{(1) 측정과 추적.}
+SCALA 2 중계 프로그램이 스캔마다 전방 통로($x\ge 0.5\text{ m}$, $|y|<0.8\text{ m}$)의 점을 반경 $0.5\text{ m}$로 군집화해 덩어리의 앞면 거리$\cdot$좌우 위치$\cdot$폭을 보내고, D435 깊이 영상에서도 같은 통로의 덩어리를 뽑는다. 각 물체는 로봇 좌표의 위치와 지면 기준 속도 $\mathbf{s}=[x,\,y,\,v_x,\,v_y]^\top$를 갖는 등속 칼만 트랙으로 추적한다. 예측 단계에서 로봇의 전진 속도 $v_{ego}$와 회전 속도 $\omega$만큼 좌표를 옮긴다.
+\begin{equation}
+  \mathbf{p}_{k|k-1} = \mathbf{R}(-\omega\Delta t)\bigl(\mathbf{p}_{k-1} + \mathbf{v}_{k-1}\Delta t - [v_{ego}\Delta t,\ 0]^\top\bigr),\qquad
+  \mathbf{v}_{k|k-1} = \mathbf{R}(-\omega\Delta t)\,\mathbf{v}_{k-1}
+\end{equation}
+측정 $\mathbf{z}=[x_{front},\,y]^\top$와의 연관은 2자유도 마할라노비스 게이트($9.21$)와 $1\text{ m}$ 절대 게이트로 하고, $0.4\text{ s}$ 안에 5회 측정되면 트랙을 확정한다. 측정이 끊긴 트랙은 예측 위치가 센서로 보이는 곳이면 $0.5\text{ s}$ 뒤 지우고, 보이지 않는 곳(최소 거리 $0.5\text{ m}$ 안, 시야각 밖, 앞 물체에 가려짐)이면 최대 $3\text{ s}$ 동안 예측만으로 유지한다. 최소 거리 안으로 들어간 물체는 차체 폭 앞에 있을 때 차체 전면 $0.3\text{ m}$에 붙어 있는 것으로 두어 정지를 유지한다. 두 센서는 센서별 트랙을 따로 두고 LiDAR를 우선하되, LiDAR 트랙이 없거나 깊이 트랙이 $1\text{ m}$ 이상 가까울 때 깊이 값을 쓴다.
+
+\subhead{(2) MPC 속도 지령과 안전 정지.}
+가장 가까운 통로 내 확정 트랙의 거리 $d$, 상대 속도 $v_{rel}=v_x-v_{ego}$, 거리 표준편차 $\sigma_d$로 $4\text{ s}$ 앞($h=0.2\text{ s}$ 간격 $K=20$단계)을 예측한다. 두 구간 상수 가속도 후보 169개마다 예측 간격
+\begin{equation}
+  g_k = d + v_o k h - s_k - v(\tau_{lat}+\tau) - (d_{safe,c} + m + 2\sigma_d),\qquad
+  g_{term} = g_K - \frac{v_K^2}{2d_{max}},\qquad v_o=\min(v_{rel}+v,\,0)
+\end{equation}
+를 구하고, $g_k$와 $g_{term}$이 음수가 되면 큰 벌점을 주어 순항 속도 추종$\cdot$가속도$\cdot$가가속도 비용의 합이 가장 작은 후보의 첫 가속도를 지령으로 쓴다. $s_k$, $v_k$는 예측 이동거리와 속도, $\tau_{lat}=0.15\text{ s}$와 $\tau=0.3\text{ s}$는 로봇의 지연과 1차 지연, $m=0.4\text{ m}$는 모델 여유, $d_{safe,c}$는 물체 종류(보행자$\cdot$정지 물체$\cdot$차량)별 안전거리이다. 따라서 추적의 거리 불확실성이 클수록 더 일찍 감속한다. 측정 기반 판단과 별도로, 두 센서가 $0.3\text{ s}$ 넘게 끊기거나 로봇 속도 피드백이 끊기면 정지하고, $0.8\text{ m}$ 안 통로 덩어리가 2프레임 연속 보이면 $1\text{ s}$ 동안 비상 정지한다.
+
+\subhead{(3) 시뮬레이션 결과.}
+1차원 골목 시뮬레이터(시나리오 6종)에서 같은 칼만 트랙을 쓰는 TTC 임계 규칙과 비교한 결과는 표~\ref{tab:speed_sim}와 같다. MPC는 완주 시간이 $0.8\text{ s}$ 늘어난 대신 안전거리 위반이 없었고 가가속도도 작았다. 한 센서가 고장 난 조건에서 단일 센서 구성은 72회 중 83\%가 충돌했으나 LiDAR--깊이 융합은 충돌이 없었다. 실차 코드에 가상 로봇을 연결한 폐루프 시험(그림~\ref{fig:speed_sim})에서는 시야 밖 예측의 효과를 확인하였다. 정지한 로봇 쪽으로 걸어와 $0.5\text{ m}$ 안에 선 보행자에 대해 1D 추적은 $0.5\text{ s}$ 뒤 트랙을 지우고 다시 출발했지만, 2D 추적은 측정이 없는 동안 정지를 유지했다. 앞 물체에 $1.5\text{ s}$ 가려졌던 보행자도 같은 트랙으로 다시 잡혔다.
+
+\begin{table}[!htb]
+  \centering
+  \small
+  \begin{tabular}{@{}lccccc@{}}
+    \toprule
+    \textbf{제어기} & \textbf{충돌} & \textbf{안전거리 위반} & \textbf{평균 최소 간격} & \textbf{jerk RMS} & \textbf{완주 시간} \\
+    \midrule
+    TTC 임계 규칙 & 0 & 0.43 & $1.23\text{ m}$ & $4.0\text{ m/s}^3$ & $52.3\text{ s}$ \\
+    MPC & 0 & 0 & $1.77\text{ m}$ & $2.3\text{ m/s}^3$ & $53.1\text{ s}$ \\
+    \bottomrule
+  \end{tabular}
+  \caption{시뮬레이션 제어기 비교(시나리오 6종 평균, 안전거리 위반은 주기 비율). 실제 지연 $0.1\text{--}0.6\text{ s}$, 감속 한계 $0.5\text{--}1.5\text{ m/s}^2$ 변화에서도 MPC는 충돌 0, 위반 $0\text{--}0.03$이었다.}
+  \label{tab:speed_sim}
+\end{table}
+
+\begin{figure}[!htb]
+  \centering
+  \includegraphics[width=0.96\textwidth]{figs/fig_speed_sim.png}
+  \caption{실차 속도 생성 코드와 가상 로봇의 폐루프 시험. (a) 보행자가 센서 최소 거리 안으로 들어와 측정이 끊긴 뒤의 속도 지령, (b) 앞 물체 뒤로 $1.5\text{ s}$ 가려졌던 보행자의 트랙 번호(같은 번호면 같은 사람으로 유지).}
+  \label{fig:speed_sim}
+\end{figure}
+
+\subhead{(4) 12/06 주행 로그 결과.}
+12/06 골목 주행 4회(합계 $1{,}370\text{ s}$)에서는 단기 경로 계획이 속도 상한을 정했고(\texttt{use\_mpc\_speed=false}), 속도 생성 모듈은 같은 LiDAR$\cdot$깊이 입력으로 함께 실행하며 지령과 추적 결과를 기록만 하였다. 따라서 이 절의 값은 속도 생성이 실제 골목 입력에서 어떻게 동작했는지를 보여 주지만, 그 지령으로 로봇을 멈춘 결과는 아니다. 그림~\ref{fig:speed_real}(a)는 3장 (2)에서 분석한 16:23 주행의 일부이다. 통로 안 물체가 $1.5\text{ m}$ 안팎까지 다가온 순간마다 지령이 0으로 내려가고, 물체가 비키거나 멀어지면 다시 설정 속도로 올라갔다. 주요 값은 표~\ref{tab:speed_real}와 같다. 제어 주기 계산 시간은 중앙값 $1.0\text{ ms}$로, $0.1\text{ s}$ 갱신 주기에 비해 충분히 작았다.
+
+\begin{table}[!htb]
+  \centering
+  \small
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.45\textwidth}c@{}}
+    \toprule
+    \textbf{항목} & \textbf{12/06 (병행 기록, 4회)} \\
+    \midrule
+    기록 시간 & $1{,}370\text{ s}$ \\
+    LiDAR / 깊이 처리율 & $25\text{ Hz}$ / $6.5\text{--}9.7\text{ Hz}$ \\
+    비상 정지 판정 & 6회 \\
+    제어 주기 계산 시간 (중앙값 / 최대) & $1.0$ / $41\text{ ms}$ \\
+    \bottomrule
+  \end{tabular}
+  \caption{12/06 주행 로그에서 얻은 속도 생성 값(속도 상한에는 쓰지 않고 병행 실행).}
+  \label{tab:speed_real}
+\end{table}
+
+2D 추적과 시야 밖 예측은 12/06 이후 구현하여 주행에는 쓰이지 않았다. 대신 12/06 주행 4회에 기록된 측정을 같은 순서로 2D 추적기와 1D 추적기에 다시 넣었다(그림~\ref{fig:speed_real}(b)). 로봇은 기록대로 움직이는 개루프 재생이다. 정지 시간 합은 1D $131.0\text{ s}$, 2D $135.2\text{ s}$로 비슷했고 주행별 차이는 $-0.9\text{--}+4.4\text{ s}$였다. 2D가 더 오래 선 16:23 주행은 최소 거리 안으로 들어간 물체를 $9.2\text{ s}$ 동안 예측으로 유지한 영향이다. 이 재생에서 기존 코드의 결함도 찾았다. 제자리 회전(PIVOT) 중의 바퀴 속도가 그대로 $v_{ego}$로 넘어가, 속도 생성부는 차체가 최대 $1.6\text{ m/s}$로 후진하는 것으로 처리하고 있었다. 회전 중 $v_{ego}=0$으로 고치면 16:16 주행의 1D 정지 시간이 $36.7\text{ s}$에서 $20.6\text{ s}$로 줄어, 회전 동작 뒤의 불필요한 정지가 줄어든다.
+
+\begin{figure}[!htb]
+  \centering
+  \includegraphics[width=0.96\textwidth]{figs/fig_speed_real_1206.png}
+  \caption{12/06 주행 로그 결과. (a) 16:23 주행 $60\text{--}140\text{ s}$ 구간의 속도 생성 지령(병행 실행)$\cdot$실제 바퀴 속도와 추적한 통로 물체 거리, (b) 12/06 주행 4회의 측정을 1D/2D 추적기에 다시 넣었을 때의 정지 시간(개루프 재생, 제자리 회전 중 $v_{ego}=0$ 적용).}
+  \label{fig:speed_real}
+\end{figure}
+
+\subhead{(5) 관심 판단과 콘텐츠 전환 FSM.}
+같은 2D 트랙으로 정차 중 화면 앞 보행자의 광고 관심도를 판단하고 표시 콘텐츠를 바꾸는 FSM을 구현하였다. 센서가 하반신 높이(LiDAR $0.43\text{ m}$, D435 $0.485\text{ m}$)만 보므로 얼굴$\cdot$시선은 쓰지 않고 움직임만 쓴다. 화면 앞 관심 구역($0.5\le r\le 3\text{ m}$, $|\beta|\le 45^\circ$) 안에서 보행자의 지면 속력 $v=\lVert[v_x,v_y]\rVert$로 머문 시간 $T_{dw}$와 감속 사건을
+\begin{equation}
+  T_{dw} \leftarrow T_{dw} + \Delta t \ \ (v<0.25\text{ m/s}),\qquad
+  \text{감속: } v_{pk}\ge 0.5\text{ m/s},\ \ v\le 0.5\,v_{pk},\qquad a_{dec}=\frac{v_{pk}-v}{t-t_{pk}}
+\end{equation}
+로 구한다($v_{pk}$는 최근 $2\text{ s}$ 최대 속력, $0.7\text{ s}$ 이하의 끊김은 머문 시간을 유지). $T_{dw}\ge 2\text{ s}$이거나 감속 뒤 $3\text{ s}$ 안에 $T_{dw}\ge 1\text{ s}$이면 관심 있음으로 판정하고, 폭 $1.2\text{ m}$ 이상 물체와 예측 중 트랙은 제외한다. FSM은 표시 장치가 화면을 고를 수 있도록 상태를 3비트 이진 코드로 낸다(그림~\ref{fig:content_fsm}). BOOT(000)$\rightarrow$IDLE(001, 기본 광고)에서 감속$\cdot$접근$\cdot$멈춤이면 ATTRACT(010, 주목 유도), 관심 판정이면 ENGAGE(011, 상세 콘텐츠), 관심 보인 사람이 떠나면 OUTRO(100)를 거쳐 IDLE로 돌아온다. 전진$\cdot$후진이 $0.5\text{ s}$ 이어지면 DRIVE(101), 비상 정지나 센서$\cdot$속도 끊김이면 즉시 ALERT(110)로 가며, 이 두 전이 외에는 한 화면을 $2\text{ s}$ 이상 보여 준 뒤에만 바꾼다. ROMO-B는 제자리에서 한 바퀴 회전할 수 있으므로 제자리 회전은 주행으로 보지 않고, FSM은 화면을 돌릴 방향(관심 보행자 방위각)만 알려 준다. 실차 속도 생성 코드와 가상 보행자의 폐루프 시험에서 앞을 지나가는 보행자는 IDLE를 유지했고, 느려졌다가 지나간 보행자는 ATTRACT까지만 갔다. 다가와 멈춰 선 보행자는 그림~\ref{fig:content_timeline}처럼 ATTRACT($3.1\text{ s}$)$\rightarrow$ENGAGE($6.0\text{ s}$, 머문 시간 $1.0\text{ s}$, 감속도 $0.46\text{ m/s}^2$)$\rightarrow$OUTRO$\rightarrow$IDLE로 전이하였다.
+
+\begin{figure}[!htb]
+  \centering
+  \includegraphics[width=0.92\textwidth]{figs/fig_content_fsm.png}
+  \caption{콘텐츠 전환 FSM 상태와 3비트 출력 코드(111은 예비).}
+  \label{fig:content_fsm}
+\end{figure}
+
+\begin{figure}[!htb]
+  \centering
+  \includegraphics[width=0.92\textwidth]{figs/fig_content_timeline.png}
+  \caption{다가와 멈춰 서서 보다가 떠나는 가상 보행자에 대한 관심 판단과 FSM 상태 변화(폐루프 시험).}
+  \label{fig:content_timeline}
+\end{figure}
+
+\subhead{(6) 콘텐츠 표시 프로그램.}
+FSM과 화면은 상태 코드 하나로만 이어진다. FSM은 상태가 바뀔 때와 그 밖에도 $1\text{ s}$마다 현재 코드를 \texttt{"011\textbackslash n"}처럼 UDP(\texttt{127.0.0.1:47010})로 보낸다. 표시 프로그램(\texttt{content\_player.py})은 이 코드를 받아 파일 이름이 같은 코드로 시작하는 LED 도트 영상($420\times690$, $20\text{--}24\text{ fps}$)을 반복 재생한다(그림~\ref{fig:content_panels}). IDLE$\cdot$ATTRACT$\cdot$ENGAGE$\cdot$OUTRO는 글자가 흐르는 영상이고, 주의를 끌어야 하는 DRIVE는 노란색, ALERT는 빨간색으로 구분하였다. 표시 쪽은 받은 코드만 따르고 판단은 하지 않는다. 예비 코드(111)나 형식이 틀린 데이터는 무시하고 지금 화면을 유지하며, $3\text{ s}$ 동안 코드가 오지 않으면 보내는 쪽이 멈춘 것으로 보고 BOOT 화면으로 돌아간다. 주기적 재전송 덕분에 표시 프로그램을 나중에 켜거나 패킷 하나가 빠져도 $1\text{ s}$ 안에 현재 화면으로 맞춰진다. 화면 장치를 바꾸더라도 같은 3비트 코드만 받으면 FSM은 고칠 필요가 없다. 시험에서는 콘텐츠 7종의 파일 선택, 잘못된 코드 무시, $1\text{ s}$ 재전송을 확인했고, 실제 창을 띄워 011$\rightarrow$110$\rightarrow$101 코드를 보냈을 때 ENGAGE$\rightarrow$ALERT$\rightarrow$DRIVE 화면으로 바뀌는 것을 보았다.
+
+\begin{figure}[!htb]
+  \centering
+  \includegraphics[width=0.96\textwidth]{figs/fig_content_panels.png}
+  \caption{상태 코드별 LED 콘텐츠 화면(영상의 대표 장면). 표시 프로그램은 받은 3비트 코드와 같은 이름의 영상을 반복 재생한다.}
+  \label{fig:content_panels}
+\end{figure}
+
+\subhead{(7) 한계.}
+속도 생성 지령을 실제 속도 상한으로 써서 달린 실차 주행은 아직 없고, 12/06에는 병행 실행$\cdot$기록만 하였다. 재생 결과도 지령이 로봇에 반영되지 않으므로 안전 성능의 검증이 아니다. 시야 밖 예측의 정확도는 실제 보행자 위치와 비교하지 못했고, 회전 중 회전 보정은 방향 부호 확인 전이라 꺼 두었다. 관심 판단은 현재 주행 통로 폭($|y|<0.8\text{ m}$)의 트랙만 쓰므로 통로 옆 보행자를 보려면 추적 폭을 넓혀야 하며, 멈춰서 휴대폰을 보는 사람도 머문 것으로 잡힌다. 콘텐츠 FSM과 표시 프로그램은 PC에서만 확인했고, 로봇에 단 화면과 함께 시험하지는 않았다.
+
+% ==================== 6. 검증 현황 및 향후 과제 ====================
+\section{검증 현황 및 향후 과제}\label{sec:status}
+
+12/06 실차 테스트로 확인된 항목과, 코드 수정$\cdot$지도 작성까지만 마쳐 실차 확인이 남은 항목은 표~\ref{tab:status}와 같다. 후속 실차 시험은 세 단계로 진행한다. 먼저 12/06 신규 지도 위에서 $0.8\text{ m/s}$ 정속 주행, 보행자 근접 통과 시 측면 여유, 시야 이탈 장애물 기억을 확인한다. 다음으로 피봇 주시에서 회전 방향 전환 순간의 피드백 튐을 줄이고, 마지막으로 접근 차량 조건에서 대피 공간 진입과 가장자리 양보를 통합 시험한다. 속도 생성은 2D 추적과 깊이 융합을 켠 MPC를 속도 상한으로 써서 보행자 접근$\cdot$가림$\cdot$근거리 사각지대 상황을 시험하고, 실제 정지 간격은 줄자와 영상으로 함께 잰다. 콘텐츠 FSM은 로봇에 단 화면과 표시 프로그램을 연결해 정차 중 보행자 앞에서 시험한다. 단기 경로 계획에서는 시작점 보정량을 호 길이에 따라 지수적으로 줄여 섞는 방법과, Pure Pursuit 조향 곡률을 속도 상한에 함께 넣는 방법을 검토한다.
+
+\begin{table}[!htb]
+  \centering
+  \small
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.29\textwidth}>{\raggedright\arraybackslash}p{0.20\textwidth}>{\raggedright\arraybackslash}p{0.45\textwidth}@{}}
+    \toprule
+    \textbf{항목} & \textbf{검증 상태} & \textbf{내용 및 비고} \\
+    \midrule
+    사전 지도 기반 자기위치추정 & 12/06 실차 검증 완료 & 11/18 지도에서 동적 점 제외$\cdot$부분 보정 ICP 동작 \\
+    실시간 장애물 회피 경로 생성$\cdot$추종 & 12/06 실차 검증 완료 & 갓길 주차 차량$\cdot$적치물$\cdot$보행자 우회 추종 확인 \\
+    보행자 인식 기반 피봇 회전 추종 & 12/06 실차 검증 완료 & D435 + YOLOv8n + 칼만/DBSCAN 제자리 회전 주시 확인 \\
+    \midrule
+    직선 구간 속도 저하 수정 & 코드 수정 (실차 미검증) & $0.25\text{ m}$ 등간격 외접원 곡률, $0.8\text{ m/s}$ 정속 유지 확인 필요 \\
+    보행자 여유 및 시야 이탈 기억 & 코드 수정 (실차 미검증) & $0.35\text{ m}$ 여유, 후방 $2.0\text{ m}$ 통과까지 유지, 복귀 조향 확인 필요 \\
+    피봇 주시 S-curve 가가속도 제한 & 12/07 실차 시험 & 명령 가가속도 RMS $6.99\rightarrow3.16\text{ m/s}^3$, 방향 전환 순간 피드백 튐은 남음 \\
+    12/06 신규 LiDAR+오도메트리 지도 & 작성 완료 (실차 미검증) & $302.5\text{ m}$ 경로$\cdot$대피 공간 62곳 연동, 주행 정합 확인 필요 \\
+    \midrule
+    MPC 속도 생성 & 12/06 병행 기록 (속도 상한 미적용) & 4회 $1{,}370\text{ s}$, 계산 시간 중앙값 $1.0\text{ ms}$, 속도 상한 적용 주행 필요 \\
+    2D 위치 추적$\cdot$시야 밖 예측 & 로그 재생 (실차 미검증) & 12/06 측정 4회 재생에서 1D와 정지 시간 비슷, 폐루프 실차 시험 필요 \\
+    제자리 회전 중 $v_{ego}$ 수정 & 코드 수정 (실차 미검증) & 회전 중 $v_{ego}=0$, 회전 뒤 불필요 정지 감소 확인 필요 \\
+    관심 판단$\cdot$콘텐츠 전환 FSM $\cdot$ 표시 프로그램 & 합성 시험 (실차 미검증) & 머문 시간$\cdot$감속 기반 3비트 코드, UDP 코드로 LED 영상 표시, 통로 옆 보행자 시야 확대 필요 \\
+    \midrule
+    접근 차량 대피 및 가장자리 양보 & 통합 실차 시험 예정 & 주행$\cdot$속도 보완본 검증 뒤 차량 대피 기능을 켜고 시험 \\
+    \bottomrule
+  \end{tabular}
+  \caption{항목별 실차 검증 여부와 후속 검증 대상.}
+  \label{tab:status}
+\end{table}
+
+% ==================== 7. 결론 ====================
+\section{결론}
+
+ROMO-B에 사전 지도 기반 위치추정, 현재 관측만으로 만드는 단기 우회 경로, 칼만 추적 기반 MPC 속도 생성, 보행자 주시 피봇 회전을 한 제어기로 통합하고 홍익대 아트앤밸리 골목에서 시험하였다. 12/06 편도 주행에서 로봇은 위성 측위 없이 $281\text{ m}$ 동안 지도 위치를 유지했고, 사전 지도에 없던 주차 차량$\cdot$적치물$\cdot$보행자를 돌아갔다. 칼만 추적 기반 MPC 속도 생성은 시뮬레이션에서 TTC 규칙보다 안전거리 위반과 가가속도가 작았고, 12/06 주행에 병행 실행해 실제 입력에서 계산 시간 중앙값 $1.0\text{ ms}$로 동작함을 확인하였다. 같은 추적 결과로 보행자의 머문 시간$\cdot$감속을 보고 광고 콘텐츠를 바꾸는 3비트 FSM과, 그 코드로 LED 영상을 띄우는 표시 프로그램도 구현하였다.
+
+시험에서 드러난 직선 구간 속도 저하는 경로 시작점의 점 간격이 고르지 않아 생긴 곡률 계산 오류였고, 등간격 재샘플링으로 고쳤다. 보행자 측면 여유 부족과 시야 이탈 직후의 조향은 보행자 여유 영역과 시야 밖 장애물 기억으로, 피봇 회전의 끊김은 가가속도 제한으로 대응하였다. 가가속도 제한은 12/07 피봇 재시험에서 속도 명령의 가가속도 RMS를 55\% 줄였다. 나머지 두 수정과 12/06 신규 지도, 2D 추적, 속도 생성의 속도 상한 적용, 콘텐츠 표시는 아직 실차에서 확인하지 않았다. 남은 과제는 이들의 실차 재시험과, 그 뒤에 이어질 접근 차량 대피$\cdot$가장자리 양보의 통합 시험이다.
+
+\end{document}
