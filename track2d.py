@@ -19,7 +19,7 @@
       - near: 최소 거리(x_min) 안쪽,  fov: 시야각 밖,  side: 추적 폭(track_half) 밖,  range: 최대 거리 밖
       - occl: 더 가까운 다른 물체에 가려짐 (방위각이 그 물체의 폭 안에 들어감)
       측정 coast_min_hits 개 이상 쌓인 확정 트랙만 예측한다(잠깐 보인 벽 끝 덩어리 제외).
-      MPC 에는 near / fov / occl 만 넘긴다. side / range 는 다시 들어올 때 같은 번호로 잡기 위해 예측만 한다.
+      MPC 에는 occl 과, 차체 폭 앞에 있는 near / fov 만 넘긴다. side / range 는 다시 들어올 때 같은 번호로 잡기 위해 예측만 한다.
     예측 중에는 속도가 coast_tau 시정수로 줄어든다(사람은 멈추거나 방향을 바꾸므로 등속을 오래 믿지 않음).
     차체를 뚫고 지나가는 예측은 하지 않는다: 차체 앞 폭 안에서 x < hold_x 가 되면 x = hold_x, 상대 속도 0 으로 둔다.
     삭제: 마지막 측정 뒤 max_coast_s 초, 위치 표준편차 > coast_sd_max, 또는 x < -behind_m (로봇 뒤로 지나감).
@@ -44,6 +44,8 @@ class Track2D:
         dt = t - self.t
         if dt <= 0:
             return
+        if not (math.isfinite(v_ego) and math.isfinite(omega)):  # 잘못된 입력이 상태를 NaN 으로 만들지 않게
+            v_ego, omega = (v_ego if math.isfinite(v_ego) else self.v_ego), 0.0
         self.v_ego = v_ego
         if self.coast and p["coast_tau"] > 0:                 # 시야 밖에서는 속도를 서서히 줄인다
             k = math.exp(-dt / p["coast_tau"])
@@ -213,7 +215,7 @@ class Tracker2D:
         (옆으로 비켜 간 사람/벽 끝 덩어리 때문에 계속 서는 것을 막음)."""
         if not tr.ok or tr.coast in ("side", "range", "dead"):
             return False
-        if tr.coast == "near":                                # 최소 거리 안: 차체 폭 앞에 있는 것만 (옆을 스쳐 지나가는 벽 모서리 제외)
+        if tr.coast in ("near", "fov"):                       # 최소 거리 안/시야각 밖(=가까운 옆): 차체 폭 앞에 있는 것만 (옆을 스쳐 지나가는 벽 모서리 제외)
             return abs(tr.x[1]) - (tr.w or 0.5) / 2 < self.p["body_half_y"]
         return True
 

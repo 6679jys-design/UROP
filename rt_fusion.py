@@ -261,7 +261,9 @@ class FusionSpeed:
         dt = 1.0 / cfg["control_hz"] if self.t_step is None else min(max(t - self.t_step, 0.0), 0.2)
         self.t_step = t
         v_used, ego_src = self._ego(v_ego, dt)
-        self.v_last, self.omega_last = v_used, (omega or 0.0)
+        w = float(omega) if omega is not None else 0.0
+        self.v_last = v_used
+        self.omega_last = float(np.clip(w, -self.cfg.get("omega_max", 2.0), self.cfg.get("omega_max", 2.0))) if math.isfinite(w) else 0.0
         age = {k: (t - self.last[k]) if self.last[k] is not None else math.inf for k in self.last}
         for _ in range(int(round(dt / self.sim_cfg.dt))):     # 직전 지령이 유지된 시간을 제어기에 기록
             self.ctrl.observe(self.v_cmd)
