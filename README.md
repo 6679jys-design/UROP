@@ -18,6 +18,7 @@ D435 depth ─ 덩어리 추출 ──┘                        └─ 관심 �
 | `track2d.py` | 2D 등속 칼만 추적(위치·지면 속도), 자차 이동·회전 보정, 시야 밖(근접·시야각·가림) 예측 |
 | `interest.py` | 하반신 움직임만으로 관심 판단: 머문 시간, 감속, 접근 |
 | `content_fsm.py` | 콘텐츠 전환 FSM, 상태를 3비트 코드로 출력(UDP 선택) |
+| `content_player.py`, `content/` | 표시 프로그램: UDP 코드를 받아 LED 콘텐츠 영상(`content/Windows_MP4`)을 반복 재생 |
 | `rt_live.py`, `rt_replay.py`, `rt_report.py` | 실차 실행, 녹화 세션 재생, 로그 → 검증 값 |
 | `refuge_speed.py`, `route_*.py`, `paper_eval.py` | 접근 차량 조우 시 대피 공간까지의 속도 결정과 골목 경로 분석 |
 | `sim.py`, `sim_live.py`, `mission_demo.py` | 1차원 골목 시뮬레이터(TTC/MPC 비교, 센서 고장), 슬라이더 창, 미션 데모 |
@@ -61,6 +62,9 @@ pip install -r requirements.txt matplotlib
 python test_track2d.py          # 2D 추적·시야 밖 예측 시험
 python test_rt_fusion.py        # 속도 생성 폐루프·안전 동작 시험
 python test_content.py          # 관심 판단·콘텐츠 FSM 시험
+python test_content_player.py   # 콘텐츠 파일 선택·UDP 수신 시험
+python content_player.py --demo 3   # 화면만 확인 (상태 7개를 3 s 씩)
+python content_player.py --fullscreen   # FSM 코드(127.0.0.1:47010) 받아 표시
 python sim.py demo oncoming ctrl=mpc sensor=fused out.png
 python rt_replay.py <세션 폴더>   # 녹화 세션을 실차 코드로 재생
 ```

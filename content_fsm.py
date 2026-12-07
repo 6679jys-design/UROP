@@ -145,6 +145,7 @@ class AdContent:
         cfg = cfg or {}
         self.mon = InterestMonitor(cfg.get("interest"))
         self.fsm = ContentFSM(cfg.get("fsm"), sink=sink)
+        self.sink, self.resend_s, self._t_resend = sink, float(cfg.get("resend_s", 1.0)), None
         self.v_move = float(cfg.get("v_move", 0.05))
         self.tracker = cfg.get("tracker", "fused")
         self._f = None
@@ -164,6 +165,12 @@ class AdContent:
         alert = bool(extra_alert) or (core_out is not None and core_out.get("reason") in self.ALERT_REASONS)
         moving = v_ego is not None and abs(v_ego) > self.v_move
         code, state, changed = self.fsm.step(t, s["level"], moving, alert)
+        # 바뀔 때 말고도 주기적으로 다시 보낸다: 표시 프로그램이 늦게 켜지거나 패킷이 빠져도 현재 화면을 맞춘다
+        if hasattr(self.sink, "resend"):
+            if changed or self._t_resend is None:
+                self._t_resend = t
+            elif t - self._t_resend >= self.resend_s:
+                self.sink.resend(); self._t_resend = t
         self.last = dict(code=code, state=state, changed=changed, reason=self.fsm.reason, alert=alert,
                          face_bearing_deg=s["bearing_deg"] if state in ("ATTRACT", "ENGAGE") else "", **s)
         if self._f:
