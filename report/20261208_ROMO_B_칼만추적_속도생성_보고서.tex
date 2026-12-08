@@ -1,0 +1,452 @@
+% ROMO-B 협소 골목 자율주행 보고서
+% 컴파일: xelatex -interaction=nonstopmode -output-directory=docs/reports docs/reports/20261206_ROMO_B_보고서.tex
+\documentclass[10pt,a4paper]{article}
+\usepackage{kotex}
+\usepackage{fontspec}
+
+\setmainfont{Noto Serif KR}[
+  Path = C:/Windows/Fonts/,
+  Extension = .ttf,
+  UprightFont = NotoSerifKR-Regular,
+  BoldFont = NotoSerifKR-Bold,
+  AutoFakeSlant = 0.15
+]
+\setsansfont{Noto Sans KR}[
+  Path = C:/Windows/Fonts/,
+  Extension = .ttf,
+  UprightFont = NotoSansKR-Regular,
+  BoldFont = NotoSansKR-Bold,
+  AutoFakeSlant = 0.15
+]
+\setmonofont{Source Code Pro}[
+  Path = C:/Windows/Fonts/,
+  Extension = .ttf,
+  UprightFont = SourceCodePro-Regular,
+  BoldFont = SourceCodePro-Bold,
+  Scale = 0.86
+]
+\setmainhangulfont{Noto Serif KR}[
+  Path = C:/Windows/Fonts/,
+  Extension = .ttf,
+  UprightFont = NotoSerifKR-Regular,
+  BoldFont = NotoSerifKR-Bold,
+  AutoFakeSlant = 0.15
+]
+\setsanshangulfont{Noto Sans KR}[
+  Path = C:/Windows/Fonts/,
+  Extension = .ttf,
+  UprightFont = NotoSansKR-Regular,
+  BoldFont = NotoSansKR-Bold,
+  AutoFakeSlant = 0.15
+]
+
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\graphicspath{{docs/reports/}{./}}
+\usepackage[left=24mm,right=24mm,top=26mm,bottom=26mm]{geometry}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{titlesec}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage[hidelinks]{hyperref}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds}
+
+\newcommand{\imgframe}[1]{{\setlength{\fboxsep}{0pt}\setlength{\fboxrule}{0.45pt}\fcolorbox{black!65}{white}{#1}}}
+
+\titleformat{\section}{\large\bfseries}{\thesection}{0.75em}{}
+\titlespacing*{\section}{0pt}{1.6ex plus 0.4ex minus 0.2ex}{0.9ex plus 0.2ex}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.6em}{}
+\titlespacing*{\subsection}{0pt}{1.3ex plus 0.3ex minus 0.2ex}{0.6ex plus 0.1ex}
+
+\newcommand{\subhead}[1]{\par\medskip\noindent{\bfseries #1}\hspace{0.55em}}
+
+\linespread{1.24}
+\setlength{\parindent}{1em}
+\setlength{\parskip}{2pt}
+\renewcommand{\figurename}{그림}
+\renewcommand{\tablename}{표}
+\sloppy
+\begin{document}
+
+% ==================== 표제부 ====================
+\begin{center}
+  {\LARGE\bfseries 협소 골목 ROMO-B의 칼만 보행자 추적과 속도 생성 보고서}\\[12pt]
+  {\normalsize 홍익대학교 기계시스템디자인공학과}\\[2pt]
+  {\normalsize 정윤선}
+\end{center}
+
+\vspace{8pt}
+\noindent
+골목을 달리는 소형 로봇은 앞에 있는 사람이 어디에 있는지뿐 아니라 어느 쪽으로 얼마나 빨리 움직이는지를 알아야 멈출지, 얼마나 일찍 감속할지를 정할 수 있다. 본 보고서는 ROMO-B 통합 프로젝트에서 필자가 맡은 부분인 LiDAR$\cdot$깊이 측정의 칼만 추적, 시야 밖으로 나간 보행자의 예측, 추적 결과를 쓰는 MPC 속도 생성, 그리고 같은 트랙으로 화면 앞 보행자의 관심을 판단해 광고 콘텐츠를 바꾸는 FSM과 표시 프로그램을 정리한다. 컬러 영상과 YOLO는 쓰지 않고 거리 측정만 사용하였다.
+
+\vspace{6pt}
+\noindent
+\begin{tabular}{@{}>{\bfseries}p{0.17\textwidth}p{0.79\textwidth}@{}}
+  \toprule
+  담당 범위 & 전방 물체 칼만 추적(1D$\rightarrow$2D), 시야 밖 예측, LiDAR$\cdot$깊이 융합, MPC 속도 생성$\cdot$비상 정지, 관심 판단$\cdot$콘텐츠 FSM$\cdot$표시 프로그램 \\
+  플랫폼 $\cdot$ 센서 & ROMO-B (4WID-4WIS), Valeo SCALA Gen2 3D LiDAR(25~Hz), Intel RealSense D435 깊이 영상 \\
+  수행 이력 & 2026.11.18 주행 로그로 추적$\cdot$융합 평가 $\rightarrow$ 시뮬레이터 비교 $\rightarrow$ 2026.12.06 골목 주행에 병행 실행$\cdot$기록 $\rightarrow$ 12.07 2D 추적 구현과 12/06 측정 재생 $\rightarrow$ 12.08 콘텐츠 FSM$\cdot$표시 프로그램 \\
+  검증 수준 & 시뮬레이션, 실차 코드$\cdot$가상 로봇 폐루프 시험, 12/06 실측 데이터 재생(개루프). 속도 지령을 실제 상한으로 쓴 실차 주행은 아직 없음 \\
+  \bottomrule
+\end{tabular}
+
+% ==================== 1. 배경 및 목표 ====================
+\section{배경 및 목표}
+
+차량 한 대 폭의 골목에서는 사람이 로봇 바로 앞을 지나가거나, 마주 걸어오거나, 주차 차량 뒤에서 갑자기 나온다. 이런 곳에서 전방 거리 하나만 보고 속도를 정하면 두 가지 문제가 생긴다. 첫째, 가장 가까운 거리값은 벽 모서리$\cdot$차량$\cdot$사람 사이를 오가며 튀기 때문에 그 미분으로 구한 접근 속도가 믿을 수 없다. 둘째, 센서는 최소 측정 거리 안, 시야각 밖, 앞 물체 뒤를 보지 못하므로 사람이 가까이 올수록 오히려 측정이 사라질 수 있다. 측정이 사라졌다고 장애물이 없다고 보면 로봇은 사람 바로 앞에서 다시 출발한다.
+
+필자는 이 문제를 물체 단위 추적으로 풀었다. 각 물체를 칼만 필터 트랙으로 따로 추적해 위치$\cdot$속도$\cdot$불확실성을 함께 구하고, 센서가 볼 수 없는 곳으로 들어간 트랙은 지우지 않고 예측으로 유지한다. 속도 생성은 이 트랙을 받아 MPC로 $4\text{ s}$ 앞의 간격을 예측하고, 거리 불확실성만큼 여유를 더 두고 감속한다. 통합 제어기와는 속도 상한 하나로만 연결되어, 경로 생성$\cdot$위치추정 쪽 코드와 독립적으로 바꾸고 시험할 수 있다. 같은 트랙은 정차 중 화면 앞 보행자가 멈춰 서서 보는지 판단하는 데도 쓴다.
+
+본 보고서의 목표는 (1) 1차원 거리 융합에서 2차원 위치$\cdot$속도 추적으로 바꾼 과정과 근거, (2) 시야 밖 예측을 포함한 추적기와 MPC 속도 생성의 구성, (3) 시뮬레이션$\cdot$폐루프 시험$\cdot$12/06 실측 재생에서 얻은 값, (4) 관심 판단과 콘텐츠 표시까지를 정리하고, 실차에서 아직 확인하지 않은 부분을 구분하는 것이다. \ref{sec:sys}장은 담당 모듈의 구성, \ref{sec:kf}장은 칼만 추적, \ref{sec:ped}장은 보행자 추적 결과, \ref{sec:speed}장은 속도 생성, \ref{sec:content}장은 관심 판단과 콘텐츠, \ref{sec:status}장은 검증 현황과 향후 과제이다.
+
+% ==================== 2. 구성 ====================
+\section{담당 모듈 구성}\label{sec:sys}
+
+담당 모듈의 데이터 흐름은 그림~\ref{fig:pipe}와 같다. SCALA 2 LiDAR 스캔은 C++ 중계 프로그램이 지면 평면을 빼고, 전방 통로($x\ge 0.5\text{ m}$, $|y|<0.8\text{ m}$)의 지면 위 $0.15\text{--}2.0\text{ m}$ 점을 반경 $0.5\text{ m}$로 군집화해 덩어리마다 앞면 거리$\cdot$좌우 중심$\cdot$폭을 UDP로 보낸다. D435 깊이 영상은 $4$픽셀 간격으로 3차원 점으로 바꾸고(카메라 높이 $0.485\text{ m}$), RANSAC 지면 평면(인라이어 허용 $0.06\text{ m}$) 위 점에서 같은 통로의 덩어리를 뽑는다. 로봇의 전진 속도 $v_{ego}$와 회전 속도 $\omega$는 통합 제어기의 바퀴 오도메트리에서 받는다.
+
+\begin{figure}[!htb]
+  \centering
+  \begin{tikzpicture}[
+      font=\footnotesize,
+      box/.style={draw, rounded corners=2pt, align=center, minimum height=8.5mm, inner sep=3pt, fill=white},
+      hw/.style={box, fill=black!6, text width=24mm},
+      sw/.style={box, text width=27mm},
+      ctl/.style={box, fill=blue!5, text width=27mm},
+      outb/.style={box, fill=black!3, text width=24mm},
+      arr/.style={-{Stealth[length=2mm]}, semithick},
+      lbl/.style={font=\scriptsize, fill=white, inner sep=1pt}
+    ]
+    \node[hw] (scala) {SCALA 2 LiDAR\\25~Hz};
+    \node[hw, below=6mm of scala] (d435) {D435 깊이\\30~fps};
+    \node[hw, below=6mm of d435] (odo) {바퀴 오도메트리\\$v_{ego}$, $\omega$};
+    \node[sw, right=8mm of scala] (bridge) {C++ 중계\\통로 덩어리(앞면$\cdot$폭)};
+    \node[sw, right=8mm of d435] (dblob) {지면 평면 제거\\깊이 덩어리};
+    \node[ctl, right=8mm of bridge] (trk) {2D 칼만 추적\\센서별 트랙\\시야 밖 예측};
+    \node[ctl, below=6mm of trk] (sel) {융합 선택\\가장 가까운 통로 트랙};
+    \node[ctl, below=6mm of sel] (mpc) {MPC 속도 생성\\비상 정지 10~Hz};
+    \node[ctl, right=8mm of trk] (int) {관심 판단\\머문 시간$\cdot$감속};
+    \node[ctl, below=6mm of int] (fsm) {콘텐츠 FSM\\3비트 코드};
+    \node[outb, below=6mm of fsm] (play) {표시 프로그램\\LED 영상};
+    \node[outb, below=6mm of mpc] (team) {통합 제어기\\속도 상한};
+    \begin{scope}[on background layer]
+      \node[draw, dashed, rounded corners=3pt, fill=blue!2, inner sep=3mm, fit=(trk)(sel)(mpc)(int)(fsm), label={[font=\scriptsize\bfseries]above:담당 모듈 (Python)}] {};
+    \end{scope}
+    \draw[arr] (scala) -- (bridge);
+    \draw[arr] (d435) -- (dblob);
+    \draw[arr] (bridge) -- node[lbl, above]{UDP} (trk);
+    \draw[arr] (dblob.east) -- ++(3mm,0) |- ([yshift=-2.5mm]trk.west);
+    \draw[arr] (odo.east) -- ++(31mm,0) |- (sel.west);
+    \draw[arr] (trk) -- (sel);
+    \draw[arr] (sel) -- (mpc);
+    \draw[arr] (mpc) -- (team);
+    \draw[arr] (trk) -- (int);
+    \draw[arr] (int) -- (fsm);
+    \draw[arr] (fsm) -- node[lbl, right]{UDP} (play);
+    \draw[arr] (mpc.east) -- node[lbl, below, pos=0.55]{정지$\cdot$주행} (fsm.west);
+  \end{tikzpicture}
+  \caption{담당 모듈의 데이터 흐름. 측정은 센서별 2D 칼만 트랙이 되고, 같은 트랙이 속도 생성과 관심 판단에 함께 쓰인다. 통합 제어기와는 속도 상한, 표시 장치와는 3비트 상태 코드로만 연결된다.}
+  \label{fig:pipe}
+\end{figure}
+
+\subhead{측정 전처리.}
+두 센서 모두 지면 위 물체만 남기기 위해 매 프레임 지면 평면 $z=ax+by+c$를 RANSAC으로 구한다. 임의의 세 점으로 법선 $\mathbf{n}$을 만들어 $a=-n_x/n_z$, $b=-n_y/n_z$로 가설을 세우고(150회), $|z-(ax+by+c)|<0.06\text{ m}$인 점이 가장 많은 가설을 최소제곱으로 다시 맞춘다. 경사 $|a|,|b|$와 장착 높이 $c$의 허용 범위를 두어 벽이나 차량 옆면을 지면으로 잡지 않게 하고, 직전 평면과 지수 평균($\alpha=0.3\text{--}0.5$)으로 섞어 프레임 사이의 흔들림을 줄인다. 각 점의 높이 $h=z-(ax+by+c)$가 $0.15\text{ m}$ 이상인 점만 장애물 후보가 된다. 덩어리의 앞면 거리는 LiDAR는 덩어리의 최소 $x$, 깊이는 점 $x$의 $5\%$ 분위로 정해 낱점 잡음에 덜 흔들리게 하였다. D435 좌표 $(X_{right},Y_{down},Z_{fwd})$는 로봇 좌표 $(x,y,z)=(Z,-X,-Y)$로 바꾸며, 카메라 피치는 0으로 두었다.
+
+추적기는 LiDAR와 깊이 측정을 센서별로 따로 추적한다. 두 센서의 앞면 정의가 다르고(LiDAR는 덩어리의 최소 $x$, 깊이는 $5\%$ 분위) 실측 차이의 중앙값이 $-23\text{ cm}$였기 때문에, 한 트랙에 섞으면 거리 편향이 접근 속도로 새어 들어간다. 속도 생성에는 LiDAR 트랙을 우선 쓰고, LiDAR 트랙이 없거나 깊이 트랙이 $1\text{ m}$ 이상 가까울 때 깊이 트랙을 쓴다. 깊이 카메라는 LiDAR의 최소 거리 안쪽과 낮은 물체를 보완하는 역할이다.
+
+% ==================== 3. 칼만 추적 ====================
+\section{칼만 추적}\label{sec:kf}
+
+\subhead{(1) 1차원 거리 융합에서 물체 단위 추적으로.}
+처음에는 통로 안 가장 가까운 거리 $d$ 하나를 상태 $[d,\,v]$의 1차원 칼만 필터에 넣어 두 센서를 융합하였다. 측정 잡음은 거리에 따라 LiDAR $\sigma_L=0.06+0.004d$, 깊이 $\sigma_C=0.03+0.0037d^2$로 두었다. 11/18 주행 로그(675~s)에서 정지 물체라면 $v=-v_{ego}$여야 한다는 점을 이용해 속도 오차를 보면, 이 방식은 상대 속도를 늘 0으로 두는 기준선(RMSE $0.61\text{ m/s}$)보다도 나빴다($0.82\text{--}1.03\text{ m/s}$). 가장 가까운 물체가 계속 바뀌면서 거리값이 계단처럼 튀고, 필터는 그 계단을 속도로 해석했기 때문이다.
+
+그래서 통로 안 덩어리를 물체마다 따로 추적하도록 바꾸었다. 같은 로그에서 두 센서가 같은 물체를 본 1{,}092 시각을 비교한 결과는 표~\ref{tab:fusion}와 같다. 물체 단위 트랙은 속도 오차 중앙값을 줄였고, 융합은 속도 정확도보다 확정 트랙이 있는 시각을 늘리는 쪽($87.0\rightarrow90.3\%$)으로 도움이 되었다. 다만 RMSE는 어느 방식도 기준선보다 좋지 않아, 큰 오차가 나는 약 $30\%$의 시각이 남았다. 이 시각은 비스듬한 벽처럼 앞면이 한 점으로 정해지지 않는 덩어리에서 주로 생겼다. 1차원 트랙은 물체의 좌우 위치를 모르므로, 옆으로 비켜 간 사람과 통로로 들어오는 사람을 구분하지 못하는 한계도 있었다. 이 두 가지를 이유로 위치와 속도를 2차원으로 추적하는 방식으로 다시 바꾸었다.
+
+\begin{table}[!htb]
+  \centering
+  \small
+  \begin{tabular}{@{}llccc@{}}
+    \toprule
+    \textbf{방식} & \textbf{센서} & \textbf{속도 오차 중앙값} & \textbf{RMSE} & \textbf{확정 트랙 시각} \\
+    \midrule
+    가장 가까운 거리 1개 & LiDAR & $0.39\text{ m/s}$ & $1.03\text{ m/s}$ & $90.9\%$ \\
+    가장 가까운 거리 1개 & 융합 & $0.47\text{ m/s}$ & $1.11\text{ m/s}$ & $95.3\%$ \\
+    물체 단위 트랙 & LiDAR & $0.36\text{ m/s}$ & $1.06\text{ m/s}$ & $87.0\%$ \\
+    물체 단위 트랙 & 융합 & $0.40\text{ m/s}$ & $1.07\text{ m/s}$ & $90.3\%$ \\
+    \midrule
+    기준선 (상대 속도 0) & -- & $0.93\text{ m/s}$ & $0.95\text{ m/s}$ & -- \\
+    \bottomrule
+  \end{tabular}
+  \caption{11/18 주행 로그에서 1차원 추적 방식 비교(두 센서가 같은 물체를 본 1{,}092 시각, 로봇 속도 $0.3\text{ m/s}$ 이상). 정답 위치가 없어 정지 물체 가정 $v=-v_{ego}$로 오차를 구했으므로 실제로 움직인 물체의 속도도 오차에 섞여 있다.}
+  \label{tab:fusion}
+\end{table}
+
+\subhead{(2) 2차원 등속 모델과 자차 이동 보정.}
+각 트랙의 상태는 로봇 좌표(원점은 차체 전단, $x$ 앞, $y$ 왼쪽)의 위치와 물체의 지면 기준 속도이다.
+\begin{equation}
+  \mathbf{s}=[x,\ y,\ v_x,\ v_y]^\top,\qquad \mathbf{p}=[x,\,y]^\top,\quad \mathbf{v}=[v_x,\,v_y]^\top
+\end{equation}
+속도를 지면 기준으로 두면 서 있는 사람은 로봇이 움직여도 $\mathbf{v}=0$이 되어, 관심 판단의 "멈춰 섬"을 바로 쓸 수 있다. 대신 예측 단계에서 로봇의 이동과 회전을 빼 주어야 한다. 주기 $\Delta t$ 동안 로봇이 $v_{ego}\Delta t$만큼 전진하고 $\omega\Delta t$만큼 돌면
+\begin{equation}
+  \mathbf{p}_{k|k-1} = \mathbf{R}(-\omega\Delta t)\bigl(\mathbf{p}_{k-1} + \mathbf{v}_{k-1}\Delta t - [v_{ego}\Delta t,\ 0]^\top\bigr),\qquad
+  \mathbf{v}_{k|k-1} = \mathbf{R}(-\omega\Delta t)\,\mathbf{v}_{k-1}
+\end{equation}
+이다. 공분산은 축마다 이산 백색 가속도 잡음 $q_a=1\text{ m/s}^2$로 키우고, 오도메트리 오차 $\sigma_{ego}=0.05\text{ m/s}$를 $x$ 위치에 더한다.
+\begin{equation}
+  \mathbf{P}_{k|k-1}=\mathbf{T}\bigl(\mathbf{F}\mathbf{P}_{k-1}\mathbf{F}^\top+\mathbf{Q}\bigr)\mathbf{T}^\top,\qquad
+  \mathbf{Q}_{axis}=q_a^2\begin{bmatrix}\Delta t^4/4 & \Delta t^3/2\\ \Delta t^3/2 & \Delta t^2\end{bmatrix},\quad Q_{xx}\mathrel{+}=(\sigma_{ego}\Delta t)^2
+\end{equation}
+여기서 $\mathbf{F}$는 등속 전이 행렬, $\mathbf{T}=\mathrm{diag}(\mathbf{R},\mathbf{R})$는 회전 보정이다. 측정은 덩어리의 앞면 거리와 좌우 중심 $\mathbf{z}=[x_{front},\,y]^\top$, $\mathbf{H}=[\mathbf{I}_2\ \mathbf{0}]$이며, 측정 잡음은 거리 $d$에 따라 정한다.
+\begin{equation}
+  \mathbf{R}_{L}=\mathrm{diag}\bigl((0.06+0.004d)^2,\ (0.05+0.005d)^2\bigr),\qquad
+  \mathbf{R}_{C}=\mathrm{diag}\bigl((0.03+0.0037d^2)^2,\ (0.05+0.01d)^2\bigr)
+\end{equation}
+LiDAR는 먼 거리에서도 오차가 천천히 늘고, 깊이 카메라는 거리의 제곱으로 늘어난다는 특성을 반영한 것이다. 계수는 11/18 로그의 잡음 분석을 참고해 정한 가정값이다.
+
+\subhead{(3) 연관, 확정, 삭제.}
+측정과 트랙의 연관은 혁신 $\mathbf{y}=\mathbf{z}-\mathbf{H}\mathbf{s}$와 $\mathbf{S}=\mathbf{H}\mathbf{P}\mathbf{H}^\top+\mathbf{R}$로 구한 마할라노비스 거리 $\mathbf{y}^\top\mathbf{S}^{-1}\mathbf{y}<9.21$(2자유도 $99\%$)과 유클리드 거리 $\lVert\mathbf{y}\rVert<1\text{ m}$를 함께 만족하는 쌍 가운데, 거리가 작은 쌍부터 1:1로 정한다. 짝이 없는 측정은 새 트랙이 되고(초기 속도 표준편차 $2\text{ m/s}$), $0.4\text{ s}$ 안에 측정이 5개 모이면 확정 트랙이 된다. 잠깐 보였다 사라지는 잡음 덩어리는 확정되지 못하고 지워진다. 덩어리 폭은 갱신마다 $0.9\,w+0.1\,w_{new}$로 평활해, 사람 폭 물체($<1.2\text{ m}$)와 차량$\cdot$벽을 나누는 데 쓴다.
+
+추적기 파라미터는 표~\ref{tab:kfparam}와 같다. 확정$\cdot$삭제 조건과 게이트는 시뮬레이터의 1차원 트랙과 같은 값을 그대로 썼고, 실측으로 따로 조정하지는 않았다.
+
+\begin{table}[!htb]
+  \centering
+  \small
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.34\textwidth}>{\raggedright\arraybackslash}p{0.27\textwidth}>{\raggedright\arraybackslash}p{0.31\textwidth}@{}}
+    \toprule
+    \textbf{항목} & \textbf{값} & \textbf{역할} \\
+    \midrule
+    가속도 잡음 $q_a$ & $1\text{ m/s}^2$ & 보행자의 가감속 허용 \\
+    자차 속도 오차 $\sigma_{ego}$ & $0.05\text{ m/s}$ & 오도메트리 오차 반영 \\
+    초기 속도 표준편차 & $2\text{ m/s}$ & 새 트랙의 속도 미지 \\
+    게이트 (마할라노비스 / 거리) & $9.21$ / $1\text{ m}$ (예측 중 $2\text{ m}$) & 측정--트랙 연관 \\
+    확정 & $0.4\text{ s}$ 안 측정 5개 & 잡음 덩어리 제외 \\
+    놓침 삭제 & $0.5\text{ s}$ & 보이는 곳에서 사라진 트랙 \\
+    예측 유지 & 최대 $3\text{ s}$, $\tau_c=1\text{ s}$, $\sigma_{pos}<2\text{ m}$ & 보이지 않는 곳의 트랙 \\
+    예측 대상 & 측정 10개 이상 확정 트랙 & 벽 끝 덩어리 제외 \\
+    통로 반폭 / 차체 반폭 & $0.8$ / $0.35\text{ m}$ & 속도 생성 사용 범위 \\
+    \bottomrule
+  \end{tabular}
+  \caption{2D 칼만 추적기 파라미터(실차 설정).}
+  \label{tab:kfparam}
+\end{table}
+
+\subhead{(4) 시야 밖 예측.}
+측정이 없는 트랙은 먼저 예측 위치가 센서로 보이는 곳인지 판정한다. 보이는 곳인데 측정이 없으면 놓친 것으로 보고 $0.5\text{ s}$ 뒤 지운다. 보이지 않는 곳이면 지우지 않고 예측만으로 유지한다(표~\ref{tab:coast}). 측정 10개 이상이 쌓인 확정 트랙만 예측하여, 잠깐 보인 벽 끝 덩어리가 남지 않게 하였다.
+
+\begin{table}[!htb]
+  \centering
+  \small
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.37\textwidth}>{\raggedright\arraybackslash}p{0.38\textwidth}@{}}
+    \toprule
+    \textbf{이유} & \textbf{판정} & \textbf{속도 생성에서의 처리} \\
+    \midrule
+    최소 거리 안 & $x<x_{min}+0.1\text{ m}$ ($x_{min}=0.5\text{ m}$) & 차체 폭 앞이면 사용, 차체 전면 $0.3\text{ m}$에 붙은 것으로 고정 \\
+    시야각 밖 & LiDAR $133^\circ$, 깊이 $87^\circ$ 밖 & 차체 폭 앞에 있을 때만 사용 \\
+    가림 & 더 가까운 측정 물체의 방위각 폭(+$0.2\text{ m}$) 안 & 사용 \\
+    통로 밖 & $|y|>0.8\text{ m}$ & 쓰지 않음(다시 들어올 때 같은 번호로 잡기 위해 예측만) \\
+    거리 밖 & LiDAR $30\text{ m}$, 깊이 $8\text{ m}$ 밖 & 쓰지 않음 \\
+    \bottomrule
+  \end{tabular}
+  \caption{측정이 없는 트랙의 예측 유지 조건. 두 센서 중 하나라도 볼 수 있는 곳이면 "보이는 곳"으로 판정한다.}
+  \label{tab:coast}
+\end{table}
+
+예측 중에는 사람이 멈추거나 방향을 바꿀 수 있으므로 등속을 오래 믿지 않는다. 속도와 그 공분산을 시정수 $\tau_c=1\text{ s}$로 줄인다.
+\begin{equation}
+  \mathbf{v}\leftarrow e^{-\Delta t/\tau_c}\,\mathbf{v},\qquad
+  \text{삭제: } t-t_{last}>3\text{ s}\ \ \text{또는}\ \ \sigma_{pos}>2\text{ m}\ \ \text{또는}\ \ x<-1\text{ m}
+\end{equation}
+최소 거리 안으로 들어온 물체가 예측으로 차체를 뚫고 지나가는 일은 없게 하였다. 차체 폭($|y|-w/2<0.35\text{ m}$) 앞에서 $x<0.3\text{ m}$가 되면 $x=0.3\text{ m}$, 상대 속도 0으로 고정한다. 예측 중인 트랙을 다시 잡을 때는 위치 불확실성이 커져 있으므로 유클리드 게이트를 $2\text{ m}$로 넓힌다. 이 판정은 방위각만 보는 단순한 가림 판정이고, 회전 보정 $\omega$는 실차 방향 부호를 확인하기 전이라 실차 설정에서는 꺼 두었다.
+
+% ==================== 4. 보행자 추적 결과 ====================
+\section{보행자 추적 결과}\label{sec:ped}
+
+\subhead{(1) 폐루프 시험.}
+실차 속도 생성 코드에 가상 로봇과 합성 측정을 연결해, 1D 추적에서 문제가 되던 두 장면을 시험하였다(그림~\ref{fig:speed_sim}). 정지한 로봇 쪽으로 $0.6\text{ m/s}$로 걸어와 $0.35\text{ m}$ 앞에 선 보행자는 $0.5\text{ m}$ 안으로 들어온 순간부터 측정이 없다. 1D 추적은 $0.5\text{ s}$ 뒤 트랙을 지우고 다시 출발 지령을 냈지만, 2D 추적은 같은 트랙을 차체 앞에 고정해 측정이 없는 동안 정지를 유지했다. 앞 물체 뒤로 $1.5\text{ s}$ 가려졌다가 다시 나온 보행자는 1D에서는 새 번호의 트랙이 되어 확정까지 다시 기다려야 했고, 2D에서는 같은 번호로 이어졌다. 이 밖에 통로 밖에서 걷는 사람(정지하지 않음), 옆에서 통로로 들어오는 사람($1\text{ s}$ 앞 예측으로 미리 감속)을 포함한 합성 시험을 모두 통과하였다.
+
+\begin{figure}[!htb]
+  \centering
+  \includegraphics[width=0.96\textwidth]{figs/fig_speed_sim.png}
+  \caption{실차 속도 생성 코드와 가상 로봇의 폐루프 시험. (a) 보행자가 센서 최소 거리 안으로 들어와 측정이 끊긴 뒤의 속도 지령, (b) 앞 물체 뒤로 $1.5\text{ s}$ 가려졌던 보행자의 트랙 번호(같은 번호면 같은 사람으로 유지).}
+  \label{fig:speed_sim}
+\end{figure}
+
+\subhead{(2) 12/06 측정 재생.}
+2D 추적기는 12/06 주행 이후 구현하였으므로, 12/06 골목 주행 4회에 기록된 LiDAR$\cdot$깊이 측정과 로봇 속도를 같은 순서로 추적기에 다시 넣었다. 로봇은 기록대로 움직이는 개루프 재생이다. 결과는 표~\ref{tab:trackstat}와 같다. 생성된 트랙 5{,}825개 가운데 2{,}384개가 확정되었고, 나머지는 확정 조건을 채우지 못한 잡음 덩어리였다. 확정 트랙의 대부분은 LiDAR 트랙이었고 깊이 트랙은 95개로, 깊이는 $8\text{ m}$ 안의 물체만 보기 때문이다. 확정 트랙 중 1{,}036개가 한 번 이상 가림 예측을 거쳤고, 가림 뒤 같은 번호로 다시 잡힌 경우는 2{,}330회(예측 시간 중앙값 $0.21\text{ s}$)였다. 대부분은 프레임 몇 개 동안의 짧은 가림으로, 1D 추적이었다면 이때마다 새 트랙이 생겨 확정까지 $0.4\text{ s}$를 다시 기다렸을 것이다.
+
+\begin{table}[!htb]
+  \centering
+  \small
+  \begin{tabular}{@{}lccccc@{}}
+    \toprule
+    \textbf{주행} & \textbf{트랙} & \textbf{확정} & \textbf{가림 예측} & \textbf{통로 밖 예측} & \textbf{사람 폭 이동 물체} \\
+    \midrule
+    12/06 16:04 & 919 & 325 & 142 & 140 & 20 \\
+    12/06 16:16 & 436 & 169 & 73 & 41 & 12 \\
+    12/06 16:18 & 310 & 103 & 45 & 44 & 5 \\
+    12/06 16:23 & 4{,}160 & 1{,}787 & 776 & 765 & 73 \\
+    \midrule
+    합계 & 5{,}825 & 2{,}384 & 1{,}036 & 990 & 110 \\
+    \bottomrule
+  \end{tabular}
+  \caption{12/06 측정 재생의 2D 트랙 통계(트랙 수). 예측 열은 해당 예측을 한 번 이상 거친 확정 트랙 수이다. 사람 폭 이동 물체는 폭 중앙값 $0.8\text{ m}$ 미만이고 지면 속력 $0.5\text{ m/s}$ 초과가 10회 이상인 확정 트랙으로, 컬러 영상으로 사람인지 확인하지는 않았다.}
+  \label{tab:trackstat}
+\end{table}
+
+\subhead{(3) 보행자 추적 예.}
+사람 폭 이동 물체 110개 중 두 경우를 그림~\ref{fig:person}에 보였다. (a)는 정지한 로봇 쪽으로 $18\text{ m}$ 앞에서 다가온 폭 $0.5\text{--}0.6\text{ m}$의 물체이다. 추적한 지면 속력은 $1.0\text{--}1.3\text{ m/s}$로 보행 속도와 맞았다. 거리가 줄면서 속도 지령은 $252\text{ s}$부터 줄어 약 $6\text{ m}$에서 0이 되었다. 물체가 $255.5\text{ s}$에 통로 밖($y<-0.8\text{ m}$)으로 비키자 트랙은 통로 밖 예측으로 바뀌어 속도 생성에서 빠졌고, 지령은 $2\text{ s}$ 안에 설정 속도로 돌아왔다. 옆으로 비킨 사람 때문에 계속 서 있지 않으면서도, 다시 통로로 들어오면 같은 번호로 이어 받을 수 있다. (b)는 주행 중인 로봇 쪽으로 걸어온 물체(지면 속력 약 $0.85\text{ m/s}$)가 $791\text{ s}$에 깊이 카메라의 최소 거리 안으로 들어간 경우이다. 측정이 끊긴 뒤에도 트랙은 차체 앞 $0.3\text{ m}$에 고정되어 정지 지령이 이어졌고, 최대 예측 시간 $3\text{ s}$가 지나 트랙이 지워진 뒤 지령이 다시 올라갔다. 재생이므로 실제 로봇은 이때 기록된 대로 움직였고, 그 사이 물체는 로봇 옆으로 지나간 것으로 보인다. 즉 최소 거리 안 예측은 물체가 비켜 간 경우에도 $3\text{ s}$ 동안 보수적으로 정지를 유지한다.
+
+\begin{figure}[!htb]
+  \centering
+  \includegraphics[width=0.98\textwidth]{figs/fig_person_track_1206.png}
+  \caption{12/06 측정 재생에서 2D 추적한 사람 폭 이동 물체와 그때의 속도 지령. (a) 다가오다 통로 밖으로 비켜 간 물체(LiDAR 트랙), (b) 깊이 카메라 최소 거리 안으로 들어온 물체(깊이 트랙). 회색 점은 트랙에 연관된 측정, 음영은 예측만 하는 구간이다.}
+  \label{fig:person}
+\end{figure}
+
+\subhead{(4) 재생에서 찾은 자차 속도 결함.}
+재생 중 16:16 주행에서 로봇이 거의 서 있는데 트랙 거리가 빠르게 늘어나는 구간이 있었다. 원인은 통합 제어기가 제자리 회전(PIVOT) 중의 바퀴 속도를 그대로 $v_{ego}$로 넘긴 것이었다. 제자리 회전에서는 좌우 바퀴가 반대로 돌기 때문에 이 값은 차체 전진 속도가 아니며, 추적기는 차체가 최대 $1.6\text{ m/s}$로 후진하는 것으로 예측하였다. 회전 중 $v_{ego}=0$으로 고치자 16:16 주행의 1D 정지 시간이 $36.7\text{ s}$에서 $20.6\text{ s}$로 줄었다. 자차 이동 보정을 쓰는 추적기는 자차 속도의 의미가 맞아야 한다는 점을 확인한 사례이다.
+
+% ==================== 5. 속도 생성 ====================
+\section{MPC 속도 생성}\label{sec:speed}
+
+\subhead{(1) 간격 제약 MPC.}
+가장 가까운 통로 내 사용 가능 트랙의 거리 $d$, 상대 속도 $v_{rel}=v_x-v_{ego}$, 거리 표준편차 $\sigma_d=\sqrt{P_{xx}}$로 $4\text{ s}$ 앞($h=0.2\text{ s}$ 간격 $K=20$단계)을 예측한다. 앞 6단계와 뒤 14단계에 각각 상수 가속도 $a_1, a_2\in[-d_{max},\,a_{max}]$(13개씩)를 두는 후보 169개마다 예측 간격
+\begin{equation}
+  g_k = d + v_o k h - s_k - v(\tau_{lat}+\tau) - (d_{safe,c} + m + 2\sigma_d),\qquad
+  g_{term} = g_K - \frac{v_K^2}{2d_{max}},\qquad v_o=\min(v_{rel}+v,\,0)
+\end{equation}
+를 구한다. $s_k$, $v_k$는 예측 이동거리와 속도, $\tau_{lat}=0.15\text{ s}$와 $\tau=0.3\text{ s}$는 로봇의 지연과 1차 지연, $m=0.4\text{ m}$는 모델 여유이다. $v_o$를 0 이하로 자른 것은 앞에서 멀어지는 물체도 언제든 멈출 수 있다고 보는 보수적 가정이다. 비용은
+\begin{equation}
+  J=\sum_k\bigl[(v_k-v_c)^2+0.2\,a_k^2\bigr]+0.5K(a_0-a_{prev})^2+10^3\sum_k\min(g_k,0)^2+10^3K\min(g_{term},0)^2
+\end{equation}
+이고, 가장 작은 후보의 첫 가속도로 지령을 누적한다($u\leftarrow u+a_0\Delta t_c$). 간격 제약에 $2\sigma_d$가 들어 있어, 트랙이 막 생겨 불확실하거나 예측만 하는 동안에는 자동으로 더 일찍 감속한다. 즉 칼만 추적의 공분산이 그대로 안전 여유가 된다. 안전거리 $d_{safe,c}$는 트랙 폭과 지면 속력으로 정한 종류별 값(사람 $1.5\text{ m}$, 정지 물체 $1.0\text{ m}$, 차량 $3.0\text{ m}$, 모두 가정값)을 쓴다.
+
+\subhead{(2) 비상 정지와 센서 감시.}
+MPC와 별개로, 통로 안 $0.8\text{ m}$ 이내 덩어리가 2프레임 연속 보이면 $1\text{ s}$ 동안 비상 정지한다. 두 센서가 모두 $0.3\text{ s}$ 넘게 끊기거나 로봇 속도 피드백이 $0.3\text{ s}$ 넘게 끊겨도 정지한다. 추적은 측정을 걸러서 쓰므로 반응이 한두 프레임 늦을 수 있는데, 바로 앞의 물체는 추적을 기다리지 않고 원시 측정으로 멈추게 하려는 것이다.
+
+\subhead{(3) 시뮬레이션 결과.}
+1차원 골목 시뮬레이터(시나리오 6종: 정지물, 마주 오는 보행자, 앞서 가는 보행자, 갑자기 나타남, 걷다 멈춤, 복합)에서 같은 칼만 트랙을 쓰는 TTC 임계 규칙과 비교하였다(표~\ref{tab:speed_sim}). MPC는 완주 시간이 $0.8\text{ s}$ 늘어난 대신 안전거리 위반이 없었고 가가속도도 작았다. 한 센서가 고장 난 조건에서 단일 센서 구성은 72회 중 83\%가 충돌했으나, LiDAR--깊이 융합은 충돌이 없었다. 지연$\cdot$감속 한계를 바꾼 강건성 시험에서도 MPC는 충돌 0, 위반 $0\text{--}0.03$이었다.
+
+\begin{table}[!htb]
+  \centering
+  \small
+  \begin{tabular}{@{}lccccc@{}}
+    \toprule
+    \textbf{제어기} & \textbf{충돌} & \textbf{안전거리 위반} & \textbf{평균 최소 간격} & \textbf{jerk RMS} & \textbf{완주 시간} \\
+    \midrule
+    TTC 임계 규칙 & 0 & 0.43 & $1.23\text{ m}$ & $4.0\text{ m/s}^3$ & $52.3\text{ s}$ \\
+    MPC & 0 & 0 & $1.77\text{ m}$ & $2.3\text{ m/s}^3$ & $53.1\text{ s}$ \\
+    \bottomrule
+  \end{tabular}
+  \caption{시뮬레이션 제어기 비교(시나리오 6종 평균, 안전거리 위반은 주기 비율). 실제 지연 $0.1\text{--}0.6\text{ s}$, 감속 한계 $0.5\text{--}1.5\text{ m/s}^2$ 변화에서도 MPC는 충돌 0, 위반 $0\text{--}0.03$이었다.}
+  \label{tab:speed_sim}
+\end{table}
+
+\subhead{(4) 12/06 주행 병행 기록.}
+12/06 골목 주행 4회(합계 $1{,}370\text{ s}$)에서는 통합 제어기의 단기 경로 계획이 속도 상한을 정했고(\texttt{use\_mpc\_speed=false}), 속도 생성 모듈은 같은 입력으로 함께 실행하며 지령과 추적 결과를 기록만 하였다. 그림~\ref{fig:speed_real}(a)의 16:23 주행 구간에서는 통로 안 물체가 $1.5\text{ m}$ 안팎까지 다가온 순간마다 지령이 0으로 내려가고, 물체가 비키거나 멀어지면 다시 설정 속도로 올라갔다. 주요 값은 표~\ref{tab:speed_real}와 같다. 제어 주기 계산 시간은 중앙값 $1.0\text{ ms}$로 $0.1\text{ s}$ 갱신 주기에 비해 충분히 작았다. 같은 측정을 2D와 1D 추적기에 넣은 재생(그림~\ref{fig:speed_real}(b))에서 정지 시간 합은 1D $131.0\text{ s}$, 2D $135.2\text{ s}$로 비슷했고, 주행별 차이는 $-0.9\text{--}+4.4\text{ s}$였다. 2D가 더 오래 선 16:23 주행은 최소 거리 안으로 들어간 물체를 예측으로 유지한 영향이다(그림~\ref{fig:person}(b)). 시야 밖 예측이 정지를 늘리기만 한 것이 아니라, 통로 밖으로 비킨 물체를 속도 생성에서 빼 주는 효과(그림~\ref{fig:person}(a))와 상쇄되어 전체 정지 시간은 크게 늘지 않았다.
+
+\begin{table}[!htb]
+  \centering
+  \small
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.45\textwidth}c@{}}
+    \toprule
+    \textbf{항목} & \textbf{12/06 (병행 기록, 4회)} \\
+    \midrule
+    기록 시간 & $1{,}370\text{ s}$ \\
+    LiDAR / 깊이 처리율 & $25\text{ Hz}$ / $6.5\text{--}9.7\text{ Hz}$ \\
+    비상 정지 판정 & 6회 \\
+    제어 주기 계산 시간 (중앙값 / 최대) & $1.0$ / $41\text{ ms}$ \\
+    재생 정지 시간 합 (1D / 2D) & $131.0$ / $135.2\text{ s}$ \\
+    \bottomrule
+  \end{tabular}
+  \caption{12/06 주행 로그에서 얻은 속도 생성 값(속도 상한에는 쓰지 않고 병행 실행).}
+  \label{tab:speed_real}
+\end{table}
+
+\begin{figure}[!htb]
+  \centering
+  \includegraphics[width=0.96\textwidth]{figs/fig_speed_real_1206.png}
+  \caption{12/06 주행 로그 결과. (a) 16:23 주행 $60\text{--}140\text{ s}$ 구간의 속도 생성 지령(병행 실행)$\cdot$실제 바퀴 속도와 추적한 통로 물체 거리, (b) 12/06 주행 4회의 측정을 1D/2D 추적기에 다시 넣었을 때의 정지 시간(개루프 재생, 제자리 회전 중 $v_{ego}=0$ 적용).}
+  \label{fig:speed_real}
+\end{figure}
+
+% ==================== 6. 관심 판단과 콘텐츠 ====================
+\section{보행자 관심 판단과 콘텐츠 표시}\label{sec:content}
+
+\subhead{(1) 트랙 기반 관심 판단.}
+ROMO-B가 정차해 있을 때 화면 앞 보행자가 광고에 관심을 보이는지를 같은 2D 트랙으로 판단한다. 센서가 하반신 높이(LiDAR $0.43\text{ m}$, D435 $0.485\text{ m}$)만 보므로 얼굴$\cdot$시선은 쓰지 않고 움직임만 쓴다. 트랙 속도가 지면 기준이므로 멈춰 선 사람은 $v\approx0$으로 바로 드러난다. 화면 앞 관심 구역($0.5\le r\le 3\text{ m}$, $|\beta|\le 45^\circ$) 안에서 보행자의 지면 속력 $v=\lVert\mathbf{v}\rVert$로 머문 시간 $T_{dw}$와 감속 사건을
+\begin{equation}
+  T_{dw} \leftarrow T_{dw} + \Delta t \ \ (v<0.25\text{ m/s}),\qquad
+  \text{감속: } v_{pk}\ge 0.5\text{ m/s},\ \ v\le 0.5\,v_{pk},\qquad a_{dec}=\frac{v_{pk}-v}{t-t_{pk}}
+\end{equation}
+로 구한다($v_{pk}$는 최근 $2\text{ s}$ 최대 속력). $0.7\text{ s}$ 이하의 끊김은 머문 시간을 유지하고, 그보다 길면 0으로 돌린다. $T_{dw}\ge 2\text{ s}$이거나 감속 뒤 $3\text{ s}$ 안에 $T_{dw}\ge 1\text{ s}$이면 관심 있음으로 판정한다. 폭 $1.2\text{ m}$ 이상 물체와 예측 중인 트랙은 측정이 아니므로 판단에서 뺀다. 보행자별 상태는 구역 밖$\rightarrow$지나감$\rightarrow$감속$\cdot$접근$\rightarrow$머묾$\rightarrow$관심 순으로 올라간다.
+
+\subhead{(2) 콘텐츠 전환 FSM.}
+FSM은 표시 장치가 화면을 고를 수 있도록 상태를 3비트 이진 코드로 낸다(그림~\ref{fig:content_fsm}). BOOT(000)$\rightarrow$IDLE(001, 기본 광고)에서 감속$\cdot$접근$\cdot$멈춤이면 ATTRACT(010, 주목 유도), 관심 판정이면 ENGAGE(011, 상세 콘텐츠), 관심 보인 사람이 떠나면 OUTRO(100)를 거쳐 IDLE로 돌아온다. 전진$\cdot$후진이 $0.5\text{ s}$ 이어지면 DRIVE(101), 비상 정지나 센서$\cdot$속도 끊김이면 즉시 ALERT(110)로 간다. 이 두 전이 외에는 한 화면을 $2\text{ s}$ 이상 보여 준 뒤에만 바꿔 화면이 깜빡이지 않게 하였다. ROMO-B는 제자리에서 회전할 수 있으므로 제자리 회전은 주행으로 보지 않고, FSM은 화면을 돌릴 방향(관심 보행자 방위각)만 알려 준다.
+
+\begin{figure}[!htb]
+  \centering
+  \includegraphics[width=0.92\textwidth]{figs/fig_content_fsm.png}
+  \caption{콘텐츠 전환 FSM 상태와 3비트 출력 코드(111은 예비).}
+  \label{fig:content_fsm}
+\end{figure}
+
+실차 속도 생성 코드와 가상 보행자의 폐루프 시험에서 앞을 지나가는 보행자는 IDLE를 유지했고, 느려졌다가 지나간 보행자는 ATTRACT까지만 갔다. 다가와 멈춰 선 보행자는 그림~\ref{fig:content_timeline}처럼 ATTRACT($3.1\text{ s}$)$\rightarrow$ENGAGE($6.0\text{ s}$, 머문 시간 $1.0\text{ s}$, 감속도 $0.46\text{ m/s}^2$)$\rightarrow$OUTRO$\rightarrow$IDLE로 전이하였다.
+
+\begin{figure}[!htb]
+  \centering
+  \includegraphics[width=0.92\textwidth]{figs/fig_content_timeline.png}
+  \caption{다가와 멈춰 서서 보다가 떠나는 가상 보행자에 대한 관심 판단과 FSM 상태 변화(폐루프 시험).}
+  \label{fig:content_timeline}
+\end{figure}
+
+\subhead{(3) 콘텐츠 표시 프로그램.}
+FSM과 화면은 상태 코드 하나로만 이어진다. FSM은 상태가 바뀔 때와 그 밖에도 $1\text{ s}$마다 현재 코드를 \texttt{"011\textbackslash n"}처럼 UDP(\texttt{127.0.0.1:47010})로 보낸다. 표시 프로그램(\texttt{content\_player.py})은 이 코드를 받아 파일 이름이 같은 코드로 시작하는 LED 도트 영상($420\times690$, $20\text{--}24\text{ fps}$)을 반복 재생한다(그림~\ref{fig:content_panels}). 주의를 끌어야 하는 DRIVE는 노란색, ALERT는 빨간색으로 구분하였다. 표시 쪽은 받은 코드만 따르고 판단은 하지 않는다. 예비 코드(111)나 형식이 틀린 데이터는 무시하고, $3\text{ s}$ 동안 코드가 오지 않으면 보내는 쪽이 멈춘 것으로 보고 BOOT 화면으로 돌아간다. 주기적 재전송 덕분에 표시 프로그램을 나중에 켜거나 패킷 하나가 빠져도 $1\text{ s}$ 안에 현재 화면으로 맞춰진다. 시험에서는 콘텐츠 7종의 파일 선택, 잘못된 코드 무시, $1\text{ s}$ 재전송을 확인했고, 실제 창을 띄워 011$\rightarrow$110$\rightarrow$101 코드를 보냈을 때 ENGAGE$\rightarrow$ALERT$\rightarrow$DRIVE 화면으로 바뀌는 것을 보았다.
+
+\begin{figure}[!htb]
+  \centering
+  \includegraphics[width=0.96\textwidth]{figs/fig_content_panels.png}
+  \caption{상태 코드별 LED 콘텐츠 화면(영상의 대표 장면). 표시 프로그램은 받은 3비트 코드와 같은 이름의 영상을 반복 재생한다.}
+  \label{fig:content_panels}
+\end{figure}
+
+% ==================== 7. 검증 현황 ====================
+\section{검증 현황 및 향후 과제}\label{sec:status}
+
+담당 모듈의 검증 수준은 표~\ref{tab:status}와 같다. 추적과 속도 생성은 실측 데이터로 동작을 확인했지만, 그 지령으로 로봇을 실제로 멈춘 주행은 아직 없다.
+
+\begin{table}[!htb]
+  \centering
+  \small
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.27\textwidth}>{\raggedright\arraybackslash}p{0.24\textwidth}>{\raggedright\arraybackslash}p{0.43\textwidth}@{}}
+    \toprule
+    \textbf{항목} & \textbf{검증 수준} & \textbf{내용$\cdot$남은 것} \\
+    \midrule
+    1D 물체 단위 추적$\cdot$융합 & 11/18 실측 로그 & 속도 오차 중앙값 $0.47\rightarrow0.40\text{ m/s}$, RMSE는 기준선보다 나쁨 \\
+    2D 칼만 추적$\cdot$시야 밖 예측 & 합성 폐루프, 12/06 측정 재생 & 사각지대$\cdot$가림$\cdot$통로 밖 동작 확인, 예측 위치의 정답 비교 없음 \\
+    MPC 속도 생성$\cdot$비상 정지 & 시뮬레이션, 12/06 병행 기록 & 계산 시간 중앙값 $1.0\text{ ms}$, 속도 상한 적용 주행 필요 \\
+    자차 속도 결함 수정 & 재생 확인 & 제자리 회전 중 $v_{ego}=0$, 실차 확인 필요 \\
+    관심 판단$\cdot$콘텐츠 FSM & 합성 폐루프 & 실제 보행자 대상 시험 없음 \\
+    표시 프로그램 & PC 시험 & 로봇 화면 연결 시험 필요 \\
+    \bottomrule
+  \end{tabular}
+  \caption{담당 모듈의 검증 현황.}
+  \label{tab:status}
+\end{table}
+
+\subhead{한계.}
+재생은 지령이 로봇에 반영되지 않는 개루프이므로 안전 성능의 검증이 아니다. 정답 위치가 없어 추적 정확도와 시야 밖 예측의 정확도를 직접 재지 못했고, 사람 폭 이동 물체가 실제 사람인지도 확인하지 않았다. 회전 보정 $\omega$는 방향 부호를 확인하기 전이라 꺼 두었으므로 회전 중에는 예측이 틀어질 수 있다. 가림 판정은 방위각만 보는 단순한 방식이다. 관심 판단은 현재 주행 통로 폭($|y|<0.8\text{ m}$)의 트랙만 쓰므로 통로 옆 보행자를 보려면 추적 폭을 넓혀야 하며, 멈춰서 휴대폰을 보는 사람도 머문 것으로 잡힌다.
+
+\subhead{향후 과제.}
+먼저 MPC 지령을 실제 속도 상한으로 써서, 보행자 접근$\cdot$가림$\cdot$근거리 사각지대 상황을 실차로 시험한다. 이때 정지 간격은 줄자와 영상으로 함께 재고, 트랙 위치를 정답과 비교할 수 있도록 바닥 표시를 둔다. 회전 보정은 제자리 회전 로그로 $\omega$의 부호와 시각 지연을 맞춘 뒤 켠다. 관심 판단은 추적 폭을 화면 쪽으로 넓히고, 로봇에 단 화면과 표시 프로그램을 연결해 정차 중 실제 보행자 앞에서 시험한다.
+
+% ==================== 8. 결론 ====================
+\section{결론}
+
+협소 골목 ROMO-B의 속도 생성을 위해 전방 물체를 물체 단위로 칼만 추적하는 방식을 만들었다. 가장 가까운 거리 하나를 걸러 쓰는 1차원 융합은 물체가 바뀔 때마다 거리가 튀어 접근 속도를 믿을 수 없었고, 물체 단위 추적으로 바꾸자 속도 오차 중앙값이 줄고 융합으로 트랙이 있는 시각이 늘었다. 이를 다시 위치와 지면 기준 속도의 2차원 추적으로 확장하고, 센서가 볼 수 없는 최소 거리 안$\cdot$시야각 밖$\cdot$가림 영역의 보행자를 최대 $3\text{ s}$ 예측으로 유지하게 하였다. 폐루프 시험에서 사각지대로 들어온 보행자 앞의 정지가 유지되었고, 가려졌던 보행자는 같은 번호로 이어졌다. 12/06 측정 재생에서는 다가오다 비켜 간 물체를 통로 밖 예측으로 바로 빼고, 최소 거리 안으로 들어온 물체 앞에서는 정지를 유지하는 것을 확인하였다.
+
+MPC는 추적 공분산을 간격 여유($2\sigma_d$)로 써서, 시뮬레이션에서 TTC 규칙보다 안전거리 위반과 가가속도가 작았고, 12/06 주행에 병행 실행해 실제 입력에서 계산 시간 중앙값 $1.0\text{ ms}$로 동작하였다. 같은 트랙으로 정차 중 보행자의 머문 시간$\cdot$감속을 보고 광고 콘텐츠를 바꾸는 3비트 FSM과 표시 프로그램도 구현하였다. 남은 과제는 속도 지령을 실제 상한으로 쓰는 실차 시험, 회전 보정의 실차 확인, 로봇 화면을 단 관심 판단 시험이다.
+
+\end{document}
